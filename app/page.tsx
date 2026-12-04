@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
 interface UserInfo {
@@ -40,11 +40,35 @@ interface DocChunk {
 }
 
 type TabKey = 'overview' | 'tickets' | 'docs' | 'logs' | 'users' | 'broadcast' | 'settings';
+type DateMode = 'ALL' | 'SINGLE' | 'RANGE';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 );
+
+// แปลงวันที่เป็นรูปแบบ YYYY-MM-DD ตามเวลาท้องถิ่น (ป้องกันปัญหาเวลาคลาดเคลื่อนข้ามวัน)
+function toLocalYMD(dateInput: string | Date): string {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// แปลง YYYY-MM-DD เป็นวันที่ภาษาไทยแบบย่อ เช่น 4 ธ.ค. 2569
+function formatThaiShortDate(ymd: string): string {
+  if (!ymd) return '';
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dateObj = new Date(y, m - 1, d);
+  return dateObj.toLocaleDateString('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 // จัดหมวดหมู่ปัญหา IT อัตโนมัติจากรายละเอียดที่แจ้ง
 function classifyTicketCategory(desc: string): string {
@@ -166,10 +190,15 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [adminEmail, setAdminEmail] = useState<string>('');
-  const [todayInfo, setTodayInfo] = useState<{ dateStr: string; thaiLabel: string }>({
-    dateStr: '',
-    thaiLabel: '',
-  });
+
+  // State สำหรับปฏิทินตัวกรองวันที่
+  const [todayYMD, setTodayYMD] = useState<string>('');
+  const [dateMode, setDateMode] = useState<DateMode>('ALL');
+  const [singleDate, setSingleDate] = useState<string>('');
+  const [rangeStart, setRangeStart] = useState<string>('');
+  const [rangeEnd, setRangeEnd] = useState<string>('');
+  const [isCalendarOpen, setIsCalendarOpen] = useState<boolean>(false);
+  const calendarRef = useRef<HTMLDivElement | null>(null);
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [users, setUsers] = useState<UserInfo[]>([]);
@@ -179,7 +208,6 @@ export default function Dashboard() {
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'In Progress' | 'Resolved'>('ALL');
-  const [dateFilter, setDateFilter] = useState<'ALL' | 'TODAY'>('ALL');
 
   // State สำหรับหน้าต่างสอนบอท (Train Modal)
   const [trainTarget, setTrainTarget] = useState<ChatLog | null>(null);
@@ -227,15 +255,11 @@ export default function Dashboard() {
     let isMounted = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    const now = new Date();
-    setTodayInfo({
-      dateStr: now.toDateString(),
-      thaiLabel: now.toLocaleDateString('th-TH', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }),
-    });
+    const currentYMD = toLocalYMD(new Date());
+    setTodayYMD(currentYMD);
+    setSingleDate(currentYMD);
+    setRangeStart(currentYMD);
+    setRangeEnd(currentYMD);
 
     const init = async () => {
       const {
@@ -271,6 +295,19 @@ export default function Dashboard() {
       if (channel) supabase.removeChannel(channel);
     };
   }, []);
+
+  // ปิด Popover ปฏิทินอัตโนมัติเมื่อคลิกพื้นที่ด้านนอก
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
+        setIsCalendarOpen(false);
+      }
+    };
+    if (isCalendarOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCalendarOpen]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -354,7 +391,7 @@ export default function Dashboard() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `it-helpdesk-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `it-helpdesk-report-${todayYMD || 'export'}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -380,12 +417,42 @@ export default function Dashboard() {
     }
   };
 
+  // ฟังก์ชันตรวจสอบว่าวันที่ตรงกับตัวกรองปฏิทินหรือไม่
+  const matchesDateFilter = (createdAt: string): boolean => {
+    if (dateMode === 'ALL') return true;
+    const itemYMD = toLocalYMD(createdAt);
+    if (!itemYMD) return true;
+
+    if (dateMode === 'SINGLE') {
+      return singleDate ? itemYMD === singleDate : true;
+    }
+
+    if (dateMode === 'RANGE') {
+      const start = rangeStart || '0000-01-01';
+      const end = rangeEnd || todayYMD || '9999-12-31';
+      return itemYMD >= start && itemYMD <= end;
+    }
+
+    return true;
+  };
+
+  // ข้อความแสดงบนปุ่มปฏิทิน
+  const dateButtonLabel = useMemo(() => {
+    if (dateMode === 'ALL') {
+      return todayYMD ? `ข้อมูลทั้งหมด - ${formatThaiShortDate(todayYMD)}` : 'ข้อมูลทั้งหมด';
+    }
+    if (dateMode === 'SINGLE') {
+      const label = formatThaiShortDate(singleDate);
+      return singleDate === todayYMD ? `ข้อมูลวันนี้ - ${label}` : `วันที่ ${label} (วันเดียว)`;
+    }
+    const startLabel = formatThaiShortDate(rangeStart);
+    const endLabel = rangeEnd === todayYMD ? 'ปัจจุบัน' : formatThaiShortDate(rangeEnd);
+    return `ตั้งแต่ ${startLabel} - ${endLabel}`;
+  }, [dateMode, singleDate, rangeStart, rangeEnd, todayYMD]);
+
   // คำนวณสถิติ KPI และข้อมูลกราฟ
   const stats = useMemo(() => {
-    const todayTickets = todayInfo.dateStr
-      ? tickets.filter((t) => new Date(t.created_at).toDateString() === todayInfo.dateStr)
-      : [];
-    const baseTickets = dateFilter === 'TODAY' ? todayTickets : tickets;
+    const baseTickets = tickets.filter((t) => matchesDateFilter(t.created_at));
 
     const pendingCount = baseTickets.filter((t) => t.status === 'Pending').length;
     const progressCount = baseTickets.filter((t) => t.status === 'In Progress').length;
@@ -406,13 +473,13 @@ export default function Dashboard() {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
 
-    // นับสัดส่วนหมวดหมู่ปัญหา IT
+    // นับสัดส่วนหมวดหมู่ปัญหา IT ตามช่วงวันที่ที่เลือก
     const catCounts: Record<string, number> = {};
-    tickets.forEach((t) => {
+    baseTickets.forEach((t) => {
       const cat = classifyTicketCategory(t.description || '');
       catCounts[cat] = (catCounts[cat] || 0) + 1;
     });
-    const totalCat = tickets.length || 1;
+    const totalCat = baseTickets.length || 1;
     const palette = ['#1E40AF', '#2563EB', '#3B82F6', '#60A5FA', '#93C5FD'];
     const categoryStats = Object.entries(catCounts)
       .sort((a, b) => b[1] - a[1])
@@ -439,15 +506,12 @@ export default function Dashboard() {
       categoryStats,
       unansweredLogs,
     };
-  }, [tickets, users, chatLogs, dateFilter, todayInfo.dateStr]);
+  }, [tickets, users, chatLogs, dateMode, singleDate, rangeStart, rangeEnd, todayYMD]);
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
+      if (!matchesDateFilter(t.created_at)) return false;
       if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
-      if (dateFilter === 'TODAY' && todayInfo.dateStr) {
-        const isToday = new Date(t.created_at).toDateString() === todayInfo.dateStr;
-        if (!isToday) return false;
-      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchDesc = t.description?.toLowerCase().includes(q);
@@ -458,7 +522,7 @@ export default function Dashboard() {
       }
       return true;
     });
-  }, [tickets, statusFilter, dateFilter, searchQuery, todayInfo.dateStr]);
+  }, [tickets, statusFilter, searchQuery, dateMode, singleDate, rangeStart, rangeEnd, todayYMD]);
 
   if (checkingAuth) {
     return (
@@ -486,6 +550,188 @@ export default function Dashboard() {
     { key: 'broadcast', label: 'ส่งข้อความ (Broadcast)' },
     { key: 'settings', label: 'ตั้งค่าบอท' },
   ];
+
+  // ปุ่มปฏิทินเลือกช่วงวันที่ (ใช้ร่วมกันทั้งหน้าภาพรวมและหน้าจัดการงานแจ้งซ่อม)
+  const renderCalendarPicker = () => (
+    <div className="relative" ref={calendarRef}>
+      <button
+        type="button"
+        onClick={() => setIsCalendarOpen((prev) => !prev)}
+        className={`bg-white hover:bg-gray-50 text-gray-700 border px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-xs flex items-center gap-2 cursor-pointer transition-colors ${
+          dateMode !== 'ALL' ? 'border-[#2672D9] text-[#2672D9] bg-blue-50/40' : 'border-gray-200'
+        }`}
+      >
+        <svg className="w-4 h-4 text-[#2672D9]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span>{dateButtonLabel}</span>
+        <svg className="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M7 10l5 5 5-5z" />
+        </svg>
+      </button>
+
+      {isCalendarOpen && (
+        <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 p-4 z-40 space-y-3 text-xs">
+          <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+            <span className="font-bold text-gray-800 text-[13px]">เลือกช่วงวันที่แสดงข้อมูล</span>
+            {dateMode !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateMode('ALL');
+                  setIsCalendarOpen(false);
+                }}
+                className="text-[11px] text-[#2672D9] hover:underline font-semibold cursor-pointer"
+              >
+                รีเซ็ตทั้งหมด
+              </button>
+            )}
+          </div>
+
+          {/* ตัวเลือก 1: ข้อมูลทั้งหมด */}
+          <label
+            onClick={() => setDateMode('ALL')}
+            className={`flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+              dateMode === 'ALL'
+                ? 'border-[#2672D9] bg-blue-50/60 text-[#1E293B] font-semibold'
+                : 'border-gray-200 hover:bg-gray-50 text-gray-700'
+            }`}
+          >
+            <input
+              type="radio"
+              name="dateFilterMode"
+              checked={dateMode === 'ALL'}
+              onChange={() => setDateMode('ALL')}
+              className="accent-[#2672D9]"
+            />
+            <span>แสดงข้อมูลทั้งหมด</span>
+          </label>
+
+          {/* ตัวเลือก 2: เลือกดูวันเดียว */}
+          <div
+            onClick={() => setDateMode('SINGLE')}
+            className={`p-2.5 rounded-lg border space-y-2 cursor-pointer transition-colors ${
+              dateMode === 'SINGLE'
+                ? 'border-[#2672D9] bg-blue-50/60'
+                : 'border-gray-200 hover:bg-gray-50'
+            }`}
+          >
+            <label className="flex items-center gap-2.5 font-semibold text-gray-800 cursor-pointer">
+              <input
+                type="radio"
+                name="dateFilterMode"
+                checked={dateMode === 'SINGLE'}
+                onChange={() => setDateMode('SINGLE')}
+                className="accent-[#2672D9]"
+              />
+              <span>เลือกดูวันเดียว</span>
+            </label>
+
+            <div className="flex items-center gap-2 pl-5" onClick={(e) => e.stopPropagation()}>
+              <input
+                type="date"
+                value={singleDate}
+                max={todayYMD}
+                onChange={(e) => {
+                  setSingleDate(e.target.value);
+                  setDateMode('SINGLE');
+                }}
+                className="flex-1 border border-gray-300 bg-white rounded-md px-2.5 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#2672D9]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSingleDate(todayYMD);
+                  setDateMode('SINGLE');
+                }}
+                className="px-2.5 py-1.5 bg-white hover:bg-blue-50 text-[#2672D9] border border-blue-200 rounded-md font-semibold cursor-pointer"
+              >
+                วันนี้
+              </button>
+            </div>
+          </div>
+
+          {/* ตัวเลือก 3: ตั้งแต่วันที่เลือก ถึง ปัจจุบัน */}
+          <div
+            onClick={() => setDateMode('RANGE')}
+            className={`p-2.5 rounded-lg border space-y-2.5 cursor-pointer transition-colors ${
+              dateMode === 'RANGE'
+                ? 'border-[#2672D9] bg-blue-50/60'
+                : 'border-gray-200 hover:bg-gray-50'
+            }`}
+          >
+            <label className="flex items-center gap-2.5 font-semibold text-gray-800 cursor-pointer">
+              <input
+                type="radio"
+                name="dateFilterMode"
+                checked={dateMode === 'RANGE'}
+                onChange={() => setDateMode('RANGE')}
+                className="accent-[#2672D9]"
+              />
+              <span>ตั้งแต่วันที่เลือก ถึง ปัจจุบัน</span>
+            </label>
+
+            <div className="space-y-2 pl-5" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-gray-600 w-16">เริ่มวันที่:</span>
+                <input
+                  type="date"
+                  value={rangeStart}
+                  max={rangeEnd || todayYMD}
+                  onChange={(e) => {
+                    setRangeStart(e.target.value);
+                    setDateMode('RANGE');
+                  }}
+                  className="flex-1 border border-gray-300 bg-white rounded-md px-2.5 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#2672D9]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-gray-600 w-16">ถึงวันที่:</span>
+                <input
+                  type="date"
+                  value={rangeEnd}
+                  min={rangeStart}
+                  max={todayYMD}
+                  onChange={(e) => {
+                    setRangeEnd(e.target.value);
+                    setDateMode('RANGE');
+                  }}
+                  className="flex-1 border border-gray-300 bg-white rounded-md px-2.5 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#2672D9]"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRangeEnd(todayYMD);
+                    setDateMode('RANGE');
+                  }}
+                  className="text-[11px] text-[#2672D9] hover:underline font-semibold cursor-pointer"
+                >
+                  ตั้งวันสิ้นสุดเป็นปัจจุบัน ({formatThaiShortDate(todayYMD)})
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setIsCalendarOpen(false)}
+              className="w-full bg-[#2672D9] hover:bg-blue-700 text-white py-2 rounded-lg font-semibold cursor-pointer"
+            >
+              ตกลง
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex bg-[#F3F6FA] font-sans text-[#1E293B]">
@@ -637,7 +883,7 @@ export default function Dashboard() {
           {/* ==================== TAB 1: ภาพรวมระบบ (OVERVIEW) ==================== */}
           {activeTab === 'overview' && (
             <>
-              {/* Title Bar & Date Filter Dropdown */}
+              {/* Title Bar & Calendar Picker */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-[22px] font-bold text-[#1E293B]">ภาพรวมระบบ</h2>
                 <div className="flex items-center gap-2">
@@ -653,19 +899,7 @@ export default function Dashboard() {
                     Export CSV
                   </button>
 
-                  <button
-                    onClick={() => setDateFilter((prev) => (prev === 'ALL' ? 'TODAY' : 'ALL'))}
-                    className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-xs flex items-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      {dateFilter === 'TODAY'
-                        ? `ข้อมูลวันนี้${todayInfo.thaiLabel ? ` - ${todayInfo.thaiLabel}` : ''}`
-                        : `ข้อมูลทั้งหมด${todayInfo.thaiLabel ? ` - ${todayInfo.thaiLabel}` : ''}`}
-                    </span>
-                    <svg className="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M7 10l5 5 5-5z" />
-                    </svg>
-                  </button>
+                  {renderCalendarPicker()}
                 </div>
               </div>
 
@@ -697,7 +931,13 @@ export default function Dashboard() {
                 {/* Card 3 */}
                 <div className="bg-white px-5 py-4 rounded-xl border border-gray-200/80 shadow-xs">
                   <p className="text-[13px] font-semibold text-gray-600">
-                    {dateFilter === 'TODAY' ? 'ใบงานแจ้งซ่อมวันนี้' : 'ใบงานแจ้งซ่อมทั้งหมด'}
+                    {dateMode === 'ALL'
+                      ? 'ใบงานแจ้งซ่อมทั้งหมด'
+                      : dateMode === 'SINGLE'
+                      ? singleDate === todayYMD
+                        ? 'ใบงานแจ้งซ่อมวันนี้'
+                        : `ใบงานวันที่ ${formatThaiShortDate(singleDate)}`
+                      : 'ใบงานแจ้งซ่อมตามช่วงวันที่'}
                   </p>
                   <div className="mt-2">
                     <span className="text-[26px] font-extrabold text-[#0F172A] leading-none">
@@ -809,9 +1049,9 @@ export default function Dashboard() {
                   <h3 className="font-bold text-[#1E293B] text-[15px] mb-4">
                     ปัญหา IT ที่แจ้งมากที่สุด
                   </h3>
-                  {tickets.length === 0 ? (
+                  {stats.categoryStats.length === 0 ? (
                     <div className="h-48 flex items-center justify-center text-xs text-gray-400">
-                      ยังไม่มีข้อมูลใบงานแจ้งซ่อมในระบบ
+                      ไม่พบข้อมูลใบงานแจ้งซ่อมในช่วงวันที่ที่เลือก
                     </div>
                   ) : (
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-7 py-2">
@@ -889,74 +1129,82 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
-                        {filteredTickets.slice(0, 6).map((ticket) => {
-                          const urgent = isUrgentTicket(ticket.description || '');
-                          return (
-                            <tr key={ticket.id} className="hover:bg-blue-50/40">
-                              <td className="py-3 px-4 font-bold text-gray-800">
-                                {ticket.displayId}
-                              </td>
-                              <td className="py-3 px-4 text-gray-600 whitespace-nowrap">
-                                {new Date(ticket.created_at).toLocaleString('th-TH', {
-                                  dateStyle: 'short',
-                                  timeStyle: 'short',
-                                })}
-                              </td>
-                              <td className="py-3 px-4">
-                                <p className="font-semibold text-gray-800">
-                                  {ticket.user?.name || 'ยังไม่ระบุชื่อ'}
-                                </p>
-                                <p className="text-[11px] text-gray-500">
-                                  {ticket.user?.department || '-'}
-                                </p>
-                              </td>
-                              <td className="py-3 px-4 max-w-[190px]">
-                                <p className="truncate font-medium text-gray-800">
-                                  {ticket.description}
-                                </p>
-                                {ticket.image_url && (
-                                  <span className="text-[11px] text-[#2672D9]">มีรูปภาพแนบ</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-4 text-center">
-                                <span
-                                  className={`px-3 py-1 rounded-full text-[11px] font-bold inline-block ${
-                                    urgent
-                                      ? 'bg-[#DC2626] text-white'
-                                      : 'bg-[#EAB308] text-white'
-                                  }`}
-                                >
-                                  {urgent ? 'ด่วนมาก' : 'ปกติ'}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-center">
-                                <span
-                                  className={`px-3 py-1 rounded-full text-[11px] font-bold inline-block whitespace-nowrap ${
-                                    ticket.status === 'Pending'
-                                      ? 'bg-[#64748B] text-white'
+                        {filteredTickets.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-8 text-center text-xs text-gray-400">
+                              ไม่พบรายการแจ้งซ่อมในช่วงวันที่หรือเงื่อนไขที่เลือก
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredTickets.slice(0, 6).map((ticket) => {
+                            const urgent = isUrgentTicket(ticket.description || '');
+                            return (
+                              <tr key={ticket.id} className="hover:bg-blue-50/40">
+                                <td className="py-3 px-4 font-bold text-gray-800">
+                                  {ticket.displayId}
+                                </td>
+                                <td className="py-3 px-4 text-gray-600 whitespace-nowrap">
+                                  {new Date(ticket.created_at).toLocaleString('th-TH', {
+                                    dateStyle: 'short',
+                                    timeStyle: 'short',
+                                  })}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <p className="font-semibold text-gray-800">
+                                    {ticket.user?.name || 'ยังไม่ระบุชื่อ'}
+                                  </p>
+                                  <p className="text-[11px] text-gray-500">
+                                    {ticket.user?.department || '-'}
+                                  </p>
+                                </td>
+                                <td className="py-3 px-4 max-w-[190px]">
+                                  <p className="truncate font-medium text-gray-800">
+                                    {ticket.description}
+                                  </p>
+                                  {ticket.image_url && (
+                                    <span className="text-[11px] text-[#2672D9]">มีรูปภาพแนบ</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 text-center">
+                                  <span
+                                    className={`px-3 py-1 rounded-full text-[11px] font-bold inline-block ${
+                                      urgent
+                                        ? 'bg-[#DC2626] text-white'
+                                        : 'bg-[#EAB308] text-white'
+                                    }`}
+                                  >
+                                    {urgent ? 'ด่วนมาก' : 'ปกติ'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 text-center">
+                                  <span
+                                    className={`px-3 py-1 rounded-full text-[11px] font-bold inline-block whitespace-nowrap ${
+                                      ticket.status === 'Pending'
+                                        ? 'bg-[#64748B] text-white'
+                                        : ticket.status === 'In Progress'
+                                        ? 'bg-[#F97316] text-white'
+                                        : 'bg-[#16A34A] text-white'
+                                    }`}
+                                  >
+                                    {ticket.status === 'Pending'
+                                      ? 'รอดำเนินการ'
                                       : ticket.status === 'In Progress'
-                                      ? 'bg-[#F97316] text-white'
-                                      : 'bg-[#16A34A] text-white'
-                                  }`}
-                                >
-                                  {ticket.status === 'Pending'
-                                    ? 'รอดำเนินการ'
-                                    : ticket.status === 'In Progress'
-                                    ? 'กำลังแก้ไข'
-                                    : 'ปิดงานแล้ว'}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-center">
-                                <button
-                                  onClick={() => handleViewDetails(ticket)}
-                                  className="bg-[#2672D9] hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-xs whitespace-nowrap cursor-pointer"
-                                >
-                                  รับงาน / อัปเดตผ่าน LINE
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                                      ? 'กำลังแก้ไข'
+                                      : 'ปิดงานแล้ว'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 text-center">
+                                  <button
+                                    onClick={() => handleViewDetails(ticket)}
+                                    className="bg-[#2672D9] hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-xs whitespace-nowrap cursor-pointer"
+                                  >
+                                    รับงาน / อัปเดตผ่าน LINE
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1002,7 +1250,8 @@ export default function Dashboard() {
                 <h2 className="font-bold text-[#1E293B] text-base">
                   รายการใบงานแจ้งซ่อม IT ทั้งหมด ({filteredTickets.length})
                 </h2>
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {renderCalendarPicker()}
                   {(['ALL', 'Pending', 'In Progress', 'Resolved'] as const).map((st) => (
                     <button
                       key={st}
@@ -1038,52 +1287,60 @@ export default function Dashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {filteredTickets.map((ticket) => (
-                      <tr key={ticket.id} className="hover:bg-blue-50/40">
-                        <td className="py-3.5 px-5 font-bold">{ticket.displayId}</td>
-                        <td className="py-3.5 px-5 text-gray-600 whitespace-nowrap">
-                          {new Date(ticket.created_at).toLocaleString('th-TH', {
-                            dateStyle: 'short',
-                            timeStyle: 'short',
-                          })}
-                        </td>
-                        <td className="py-3.5 px-5">
-                          <p className="font-semibold">{ticket.user?.name || 'ยังไม่ระบุชื่อ'}</p>
-                          <p className="text-xs text-gray-500">{ticket.user?.department || '-'}</p>
-                        </td>
-                        <td className="py-3.5 px-5 max-w-md">
-                          <p className="truncate">{ticket.description}</p>
-                          {ticket.image_url && (
-                            <span className="text-xs text-[#2672D9]">มีรูปภาพแนบ</span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-5 text-center">
-                          <span
-                            className={`px-3 py-1 text-xs font-bold rounded-full inline-block w-28 ${
-                              ticket.status === 'Pending'
-                                ? 'bg-[#64748B] text-white'
-                                : ticket.status === 'In Progress'
-                                ? 'bg-[#F97316] text-white'
-                                : 'bg-[#16A34A] text-white'
-                            }`}
-                          >
-                            {ticket.status === 'Pending'
-                              ? 'รอดำเนินการ'
-                              : ticket.status === 'In Progress'
-                              ? 'กำลังแก้ไข'
-                              : 'ปิดงานแล้ว'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-5 text-center">
-                          <button
-                            onClick={() => handleViewDetails(ticket)}
-                            className="bg-[#2672D9] hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
-                          >
-                            รับงาน / อัปเดตผ่าน LINE
-                          </button>
+                    {filteredTickets.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-xs text-gray-400">
+                          ไม่พบรายการใบงานแจ้งซ่อมในช่วงวันที่หรือเงื่อนไขที่เลือก
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredTickets.map((ticket) => (
+                        <tr key={ticket.id} className="hover:bg-blue-50/40">
+                          <td className="py-3.5 px-5 font-bold">{ticket.displayId}</td>
+                          <td className="py-3.5 px-5 text-gray-600 whitespace-nowrap">
+                            {new Date(ticket.created_at).toLocaleString('th-TH', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })}
+                          </td>
+                          <td className="py-3.5 px-5">
+                            <p className="font-semibold">{ticket.user?.name || 'ยังไม่ระบุชื่อ'}</p>
+                            <p className="text-xs text-gray-500">{ticket.user?.department || '-'}</p>
+                          </td>
+                          <td className="py-3.5 px-5 max-w-md">
+                            <p className="truncate">{ticket.description}</p>
+                            {ticket.image_url && (
+                              <span className="text-xs text-[#2672D9]">มีรูปภาพแนบ</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-5 text-center">
+                            <span
+                              className={`px-3 py-1 text-xs font-bold rounded-full inline-block w-28 ${
+                                ticket.status === 'Pending'
+                                  ? 'bg-[#64748B] text-white'
+                                  : ticket.status === 'In Progress'
+                                  ? 'bg-[#F97316] text-white'
+                                  : 'bg-[#16A34A] text-white'
+                              }`}
+                            >
+                              {ticket.status === 'Pending'
+                                ? 'รอดำเนินการ'
+                                : ticket.status === 'In Progress'
+                                ? 'กำลังแก้ไข'
+                                : 'ปิดงานแล้ว'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-5 text-center">
+                            <button
+                              onClick={() => handleViewDetails(ticket)}
+                              className="bg-[#2672D9] hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                            >
+                              รับงาน / อัปเดตผ่าน LINE
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
