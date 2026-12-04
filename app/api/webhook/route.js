@@ -56,10 +56,10 @@ async function askGeminiRAG(userMessage) {
   const embJson = await embRes.json();
   const queryEmbedding = embJson.embedding?.values;
 
-  // 2. ค้นหา 6 ท่อนเอกสารที่ใกล้เคียงที่สุดจาก Supabase
+  // 2. ค้นหา 8 ท่อนเอกสารที่ใกล้เคียงที่สุดจาก Supabase
   const { data: matchedDocs, error: rpcError } = await supabase.rpc('match_documents_43', {
     query_embedding: queryEmbedding,
-    match_count: 6,
+    match_count: 8,
   });
   if (rpcError) throw rpcError;
 
@@ -70,6 +70,7 @@ async function askGeminiRAG(userMessage) {
 จงตอบคำถามโดยอ้างอิงจาก "เอกสารอ้างอิง" ด้านล่างนี้เท่านั้น
 กฎการตอบ:
 - ตอบเป็นภาษาไทยที่สุภาพ กระชับ อ่านง่ายบนแชท LINE (หลีกเลี่ยงการใช้ตาราง Markdown)
+- เรียบเรียงคำตอบให้จบประโยคสมบูรณ์ ห้ามคัดลอกประโยคที่ขาดครึ่งท่อนมาตอบ
 - หากเอกสารอ้างอิงไม่มีข้อมูลที่ตอบคำถามนี้ได้ ให้ตอบตรงๆ ว่าไม่พบข้อมูลในเอกสารที่มีอยู่ ห้ามแต่งข้อมูลหรือเดาเอง
 
 เอกสารอ้างอิง:
@@ -78,7 +79,7 @@ ${context}
 คำถามจากเจ้าหน้าที่:
 ${userMessage}`;
 
-  const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+  const modelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const genRes = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
     {
@@ -86,6 +87,10 @@ ${userMessage}`;
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 1024,
+        },
       }),
     }
   );
