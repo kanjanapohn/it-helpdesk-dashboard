@@ -6,7 +6,7 @@ export const maxDuration = 30;
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 );
 
 const FILE_KEYWORDS = [
@@ -40,7 +40,7 @@ async function replyLine(replyToken, messages) {
 }
 
 async function askGeminiRAG(userMessage, lineUid) {
-  if (userMessage === 'สอบถามข้อมูล 43 แฟ้ม') {
+  if (userMessage === 'สอบถามข้อมูล 43 แฟ้ม' || userMessage === 'ถาม AI 43 แฟ้ม') {
     return (
       'สวัสดีครับ! พิมพ์คำถามเกี่ยวกับโครงสร้างข้อมูล 43 แฟ้มได้เลยครับ เช่น:\n' +
       '- แฟ้ม PERSON มีฟิลด์ไหนเป็น PK และห้ามว่างบ้าง?\n' +
@@ -80,10 +80,10 @@ async function askGeminiRAG(userMessage, lineUid) {
 กฎการตอบ:
 - ตอบเป็นภาษาไทยที่สุภาพ กระชับ อ่านง่ายบนแชท LINE (หลีกเลี่ยงการใช้ตาราง Markdown)
 - เรียบเรียงคำตอบให้จบประโยคสมบูรณ์ ห้ามคัดลอกประโยคที่ขาดครึ่งท่อนมาตอบ
-- หากเอกสารอ้างอิงไม่มีข้อมูลที่ตอบคำถามนี้ได้ ให้ตอบขึ้นต้นว่า "ไม่พบข้อมูลในเอกสารที่มีอยู่" ห้ามแต่งข้อมูลหรือเดาเอง
+- หากเอกสารอ้างอิงไม่มีข้อมูลที่ตอบคำถามนี้ได้ หรือข้อมูลไม่เพียงพอ ให้ขึ้นต้นคำตอบด้วยคำว่า [UNANSWERED] ตามด้วยข้อความว่า "ไม่พบข้อมูลในเอกสารที่มีอยู่ครับ ระบบได้ส่งคำถามนี้ให้ทีม IT ตรวจสอบเพิ่มเติมแล้ว" ห้ามแต่งข้อมูลหรือเดาเอง
 
 เอกสารอ้างอิง:
-${context}
+${context || 'ไม่มีข้อมูลในเอกสารอ้างอิง'}
 
 คำถามจากเจ้าหน้าที่:
 ${userMessage}`;
@@ -102,25 +102,33 @@ ${userMessage}`;
   );
   if (!genRes.ok) throw new Error(`Gemini Generate Error: ${await genRes.text()}`);
   const genJson = await genRes.json();
-  const answer =
+  const rawAnswer =
     genJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-    'ไม่พบข้อมูลในเอกสารที่มีอยู่';
+    '[UNANSWERED] ไม่พบข้อมูลในเอกสารที่มีอยู่ครับ ระบบได้ส่งคำถามนี้ให้ทีม IT ตรวจสอบเพิ่มเติมแล้ว';
 
-  const isAnswered = !answer.includes('ไม่พบข้อมูลในเอกสาร');
+  // ตรวจสอบทั้งกรณีไม่พบเอกสารจากฐานข้อมูล และกรณี AI แจ้งว่าไม่พบคำตอบ
+  const hasNoDocs = !matchedDocs || matchedDocs.length === 0;
+  const hasUnansweredFlag =
+    rawAnswer.includes('[UNANSWERED]') ||
+    rawAnswer.includes('ไม่พบข้อมูลในเอกสาร') ||
+    rawAnswer.includes('ไม่มีข้อมูลในเอกสาร');
+
+  const isAnswered = !hasNoDocs && !hasUnansweredFlag;
+  const answer = rawAnswer.replace(/\[UNANSWERED\]/g, '').trim();
   const fileTag = detectFileTag(`${userMessage} ${answer}`);
 
-  try {
-    await supabase.from('chat_logs').insert([
-      {
-        line_uid: lineUid,
-        question: userMessage,
-        answer,
-        file_tag: fileTag,
-        is_answered: isAnswered,
-      },
-    ]);
-  } catch (logErr) {
-    console.error('Insert Chat Log Error:', logErr);
+  const { error: logError } = await supabase.from('chat_logs').insert([
+    {
+      line_uid: lineUid,
+      question: userMessage,
+      answer,
+      file_tag: fileTag,
+      is_answered: isAnswered,
+    },
+  ]);
+
+  if (logError) {
+    console.error('Insert Chat Log Error:', logError);
   }
 
   return `${answer}\n\nหากต้องการแจ้งปัญหาไอที กรุณาพิมพ์คำว่า "แจ้งปัญหา" นำหน้าข้อความครับ`;
