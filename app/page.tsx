@@ -14,6 +14,7 @@ interface UserInfo {
 
 interface Ticket {
   id: number | string;
+  displayId: number;
   created_at: string;
   description: string;
   status: string;
@@ -38,7 +39,7 @@ interface DocChunk {
   metadata?: { source?: string } | null;
 }
 
-type TabKey = 'overview' | 'tickets' | 'docs' | 'logs' | 'users';
+type TabKey = 'overview' | 'tickets' | 'docs' | 'logs' | 'users' | 'broadcast' | 'settings';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -100,6 +101,67 @@ function isUrgentTicket(desc: string): boolean {
   );
 }
 
+// ชุดไอคอน SVG ตามต้นแบบ
+function MenuIcon({ name }: { name: TabKey }) {
+  switch (name) {
+    case 'overview':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
+          <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
+          <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
+          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
+        </svg>
+      );
+    case 'tickets':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+        </svg>
+      );
+    case 'docs':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      );
+    case 'logs':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
+        </svg>
+      );
+    case 'users':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+    case 'broadcast':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 11 18-5v12L3 14v-3z" />
+          <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+        </svg>
+      );
+    case 'settings':
+      return (
+        <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      );
+  }
+}
+
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -125,9 +187,13 @@ export default function Dashboard() {
   const [trainAnswer, setTrainAnswer] = useState('');
   const [trainingLoading, setTrainingLoading] = useState(false);
 
+  // State สำหรับหน้า Broadcast
+  const [broadcastMsg, setBroadcastMsg] = useState('');
+  const [broadcastSending, setBroadcastSending] = useState(false);
+
   const fetchAllData = async () => {
     const [ticketsRes, usersRes, logsRes, docsRes] = await Promise.all([
-      supabase.from('tickets').select('*').order('created_at', { ascending: false }),
+      supabase.from('tickets').select('*').order('created_at', { ascending: true }),
       supabase.from('users').select('*'),
       supabase.from('chat_logs').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('documents_43').select('id, content, metadata').order('id', { ascending: true }).limit(100),
@@ -141,11 +207,17 @@ export default function Dashboard() {
       userMap[u.line_uid] = u;
     });
 
-    const typedTickets = ((ticketsRes.data || []) as Ticket[]).map((t) => ({
-      ...t,
-      user: userMap[t.line_uid] || null,
-    }));
-    setTickets(typedTickets);
+    // เรียงจากเก่าไปใหม่เพื่อนับเลข displayId = 1, 2, 3... แล้วกลับด้านให้ล่าสุดอยู่บนสุด
+    const rawTickets = ticketsRes.data || [];
+    const numberedTickets: Ticket[] = rawTickets
+      .map((t, idx) => ({
+        ...t,
+        displayId: idx + 1,
+        user: userMap[t.line_uid] || null,
+      }))
+      .reverse();
+
+    setTickets(numberedTickets);
 
     if (logsRes.data) setChatLogs(logsRes.data as ChatLog[]);
     if (docsRes.data) setDocChunks(docsRes.data as DocChunk[]);
@@ -161,7 +233,7 @@ export default function Dashboard() {
       thaiLabel: now.toLocaleDateString('th-TH', {
         day: 'numeric',
         month: 'short',
-        year: '2-digit',
+        year: 'numeric',
       }),
     });
 
@@ -268,7 +340,7 @@ export default function Dashboard() {
   const handleExportCSV = () => {
     const headers = ['ID', 'เวลาแจ้ง', 'ชื่อผู้แจ้ง', 'กลุ่มงาน', 'สถานที่', 'เบอร์โทร', 'รายละเอียด', 'สถานะ'];
     const rows = filteredTickets.map((t) => [
-      t.id,
+      t.displayId,
       new Date(t.created_at).toLocaleString('th-TH'),
       t.user?.name || 'ยังไม่ระบุชื่อ',
       t.user?.department || '-',
@@ -287,6 +359,27 @@ export default function Dashboard() {
     URL.revokeObjectURL(url);
   };
 
+  const handleBroadcastSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!broadcastMsg.trim()) return;
+    if (!confirm('ยืนยันการส่งข้อความ Broadcast ถึงผู้ติดตาม LINE OA ทุกคน? (นับโควตาตามจำนวนผู้ติดตาม)')) return;
+    setBroadcastSending(true);
+    try {
+      const res = await fetch('/api/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: broadcastMsg.trim() }),
+      });
+      if (!res.ok) throw new Error('ส่งไม่สำเร็จ');
+      alert('ส่งข้อความ Broadcast เรียบร้อยแล้ว');
+      setBroadcastMsg('');
+    } catch {
+      alert('ส่งข้อความไม่สำเร็จ กรุณาตรวจสอบโควตา LINE OA หรือการเชื่อมต่อ');
+    } finally {
+      setBroadcastSending(false);
+    }
+  };
+
   // คำนวณสถิติ KPI และข้อมูลกราฟ
   const stats = useMemo(() => {
     const todayTickets = todayInfo.dateStr
@@ -300,7 +393,8 @@ export default function Dashboard() {
 
     const totalQueries = chatLogs.length;
     const answeredQueries = chatLogs.filter((l) => l.is_answered).length;
-    const answerRate = totalQueries > 0 ? ((answeredQueries / totalQueries) * 100).toFixed(1) : '100.0';
+    const answerRateNum = totalQueries > 0 ? (answeredQueries / totalQueries) * 100 : 100;
+    const answerRate = answerRateNum.toFixed(1);
 
     // นับอันดับแฟ้ม 43 แฟ้มที่ถูกค้นสูงสุด
     const fileCounts: Record<string, number> = {};
@@ -319,7 +413,7 @@ export default function Dashboard() {
       catCounts[cat] = (catCounts[cat] || 0) + 1;
     });
     const totalCat = tickets.length || 1;
-    const palette = ['#1E40AF', '#2563EB', '#60A5FA', '#93C5FD', '#CBD5E1'];
+    const palette = ['#1E40AF', '#2563EB', '#3B82F6', '#60A5FA', '#93C5FD'];
     const categoryStats = Object.entries(catCounts)
       .sort((a, b) => b[1] - a[1])
       .map(([name, count], idx) => ({
@@ -340,6 +434,7 @@ export default function Dashboard() {
       progressCount,
       resolvedCount,
       answerRate,
+      answerRateNum,
       topFiles,
       categoryStats,
       unansweredLogs,
@@ -358,7 +453,7 @@ export default function Dashboard() {
         const matchDesc = t.description?.toLowerCase().includes(q);
         const matchName = t.user?.name?.toLowerCase().includes(q);
         const matchDept = t.user?.department?.toLowerCase().includes(q);
-        const matchId = String(t.id).includes(q);
+        const matchId = String(t.displayId).includes(q);
         return matchDesc || matchName || matchDept || matchId;
       }
       return true;
@@ -367,96 +462,84 @@ export default function Dashboard() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F4F7FA] text-gray-500 font-sans">
+      <div className="min-h-screen flex items-center justify-center bg-[#F3F6FA] text-gray-500 font-sans">
         กำลังตรวจสอบสิทธิ์การเข้าใช้งาน...
       </div>
     );
   }
 
-  // สร้างเส้นรอบวง Donut Chart ด้วย SVG
-  const radius = 54;
+  // ค่าสำหรับ Donut Chart และ Progress Ring
+  const radius = 52;
   const circumference = 2 * Math.PI * radius;
   let cumulativePercent = 0;
 
+  const miniRadius = 20;
+  const miniCircumference = 2 * Math.PI * miniRadius;
+  const miniOffset = miniCircumference - (stats.answerRateNum / 100) * miniCircumference;
+
+  const sidebarItems: { key: TabKey; label: string; subLabel?: string }[] = [
+    { key: 'overview', label: 'ภาพรวมระบบ', subLabel: '(Dashboard)' },
+    { key: 'tickets', label: 'จัดการงานแจ้งซ่อม' },
+    { key: 'docs', label: 'ข้อมูล 43 แฟ้ม' },
+    { key: 'logs', label: 'ประวัติการค้นหา' },
+    { key: 'users', label: 'ผู้ใช้งาน & การลงทะเบียน' },
+    { key: 'broadcast', label: 'ส่งข้อความ (Broadcast)' },
+    { key: 'settings', label: 'ตั้งค่าบอท' },
+  ];
+
   return (
-    <div className="min-h-screen flex bg-[#F4F7FA] font-sans text-gray-800">
+    <div className="min-h-screen flex bg-[#F3F6FA] font-sans text-[#1E293B]">
       {/* ================= Sidebar ซ้าย ================= */}
-      <aside className="w-64 bg-[#0F294A] text-white flex flex-col shrink-0 shadow-xl">
-        <div className="p-5 border-b border-white/10 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500 flex items-center justify-center font-bold text-lg shadow">
-            IT
+      <aside className="w-[250px] bg-[#113255] text-white flex flex-col shrink-0 select-none">
+        {/* Logo Header */}
+        <div className="px-5 py-5 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#2684FF] flex items-center justify-center shadow-md shrink-0">
+            <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="8" width="18" height="12" rx="4" />
+              <circle cx="9" cy="14" r="1.5" fill="currentColor" />
+              <circle cx="15" cy="14" r="1.5" fill="currentColor" />
+              <path d="M12 4v4" />
+              <circle cx="12" cy="3" r="1" fill="currentColor" />
+            </svg>
           </div>
-          <div>
-            <p className="font-bold text-sm leading-tight">ระบบผู้ช่วย LINE OA:</p>
-            <p className="text-xs text-blue-200">43 แฟ้ม &amp; แจ้งซ่อม IT</p>
+          <div className="leading-snug">
+            <p className="font-bold text-[13px] tracking-tight text-white">ระบบผู้ช่วย LINE OA:</p>
+            <p className="font-semibold text-[12px] text-blue-100">43 แฟ้ม &amp; แจ้งซ่อม IT</p>
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1.5 text-sm">
-          <button
-            onClick={() => setActiveTab('overview')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors cursor-pointer ${
-              activeTab === 'overview'
-                ? 'bg-[#2563EB] text-white shadow-md'
-                : 'text-blue-100 hover:bg-white/10'
-            }`}
-          >
-            <span>📊</span> ภาพรวมระบบ (Dashboard)
-          </button>
-
-          <button
-            onClick={() => setActiveTab('tickets')}
-            className={`w-full flex items-center justify-between px-4 py-3 rounded-xl font-medium transition-colors cursor-pointer ${
-              activeTab === 'tickets'
-                ? 'bg-[#2563EB] text-white shadow-md'
-                : 'text-blue-100 hover:bg-white/10'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <span>🛠️</span> จัดการงานแจ้งซ่อม
-            </span>
-            {stats.pendingCount > 0 && (
-              <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                {stats.pendingCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('docs')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors cursor-pointer ${
-              activeTab === 'docs'
-                ? 'bg-[#2563EB] text-white shadow-md'
-                : 'text-blue-100 hover:bg-white/10'
-            }`}
-          >
-            <span>📚</span> ข้อมูล 43 แฟ้ม ({docChunks.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('logs')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors cursor-pointer ${
-              activeTab === 'logs'
-                ? 'bg-[#2563EB] text-white shadow-md'
-                : 'text-blue-100 hover:bg-white/10'
-            }`}
-          >
-            <span>💬</span> ประวัติการค้นหา ({chatLogs.length})
-          </button>
-
-          <button
-            onClick={() => setActiveTab('users')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-colors cursor-pointer ${
-              activeTab === 'users'
-                ? 'bg-[#2563EB] text-white shadow-md'
-                : 'text-blue-100 hover:bg-white/10'
-            }`}
-          >
-            <span>👥</span> ผู้ใช้งาน &amp; การลงทะเบียน
-          </button>
+        {/* Navigation Menu */}
+        <nav className="flex-1 px-3 py-2 space-y-1 text-[13.5px]">
+          {sidebarItems.map((item) => {
+            const isActive = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                onClick={() => setActiveTab(item.key)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all cursor-pointer text-left ${
+                  isActive
+                    ? 'bg-[#2672D9] text-white font-semibold shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10 font-normal'
+                }`}
+              >
+                <span className="flex items-center gap-3 leading-tight">
+                  <MenuIcon name={item.key} />
+                  <span>
+                    {item.label}
+                    {item.subLabel && <span className="block text-[12px] opacity-90">{item.subLabel}</span>}
+                  </span>
+                </span>
+                {item.key === 'tickets' && stats.pendingCount > 0 && (
+                  <span className="bg-red-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
+                    {stats.pendingCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        <div className="p-4 border-t border-white/10 text-xs text-blue-200 space-y-1">
+        <div className="p-4 border-t border-white/10 text-[11px] text-blue-200/80 leading-relaxed">
           <p className="font-semibold text-white">กลุ่มงานสุขภาพดิจิทัล</p>
           <p>สำนักงานสาธารณสุขจังหวัดขอนแก่น</p>
         </div>
@@ -465,184 +548,278 @@ export default function Dashboard() {
       {/* ================= พื้นที่เนื้อหาหลัก ================= */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Navbar */}
-        <header className="bg-white border-b border-gray-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <header className="bg-white border-b border-gray-200/80 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="font-bold text-gray-800 text-base">
+            <h1 className="font-bold text-[#1E293B] text-[15px]">
               ระบบผู้ช่วย LINE OA: 43 แฟ้ม &amp; แจ้งซ่อม IT
             </h1>
-            <div className="flex items-center gap-2 text-xs text-emerald-600 font-medium mt-0.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="flex items-center gap-1.5 text-[12px] text-emerald-600 font-medium mt-0.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
               LINE OA: ออนไลน์ (Online)
             </div>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-4 flex-wrap">
+            {/* Search Box */}
             <div className="relative">
+              <svg
+                className="w-4 h-4 text-gray-400 absolute left-3 top-2.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหาชื่อผู้แจ้ง, กลุ่มงาน, อาการ..."
-                className="w-64 pl-9 pr-3 py-1.5 text-sm bg-gray-100 border border-gray-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-500"
+                placeholder="แถบค้นหา"
+                className="w-56 sm:w-64 pl-9 pr-3 py-1.5 text-[13px] bg-[#F1F5F9] border border-gray-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-500"
               />
-              <span className="absolute left-3 top-2 text-gray-400 text-xs">🔍</span>
             </div>
 
+            {/* Chat Icon Button */}
             <button
-              onClick={handleExportCSV}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+              onClick={() => setActiveTab('logs')}
+              title="ประวัติการสนทนา"
+              className="p-2 text-gray-500 hover:text-blue-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
             >
-              📥 Export CSV
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
             </button>
 
-            <span className="text-xs font-medium text-gray-600 bg-gray-100 px-3 py-1.5 rounded-lg border border-gray-200">
-              👤 {adminEmail}
-            </span>
-
+            {/* Bell Notification Button */}
             <button
-              onClick={handleLogout}
-              className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+              onClick={() => setActiveTab('tickets')}
+              title="รายการแจ้งซ่อมรอดำเนินการ"
+              className="relative p-2 text-gray-500 hover:text-blue-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
             >
-              ออกจากระบบ
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              {stats.pendingCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                  {stats.pendingCount}
+                </span>
+              )}
             </button>
+
+            {/* Admin Profile & Logout */}
+            <div className="flex items-center gap-2.5 pl-2 border-l border-gray-200">
+              <span className="text-[13px] font-semibold text-gray-700 hidden md:inline">
+                แอดมินระบบ IT
+              </span>
+              <div
+                title={adminEmail}
+                className="w-8 h-8 rounded-full bg-[#1E3A5F] text-white flex items-center justify-center"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
+                </svg>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="text-xs text-red-600 hover:bg-red-50 border border-red-200 px-2.5 py-1 rounded-md font-medium cursor-pointer"
+              >
+                ออกจากระบบ
+              </button>
+            </div>
           </div>
         </header>
 
         {/* Main Body */}
-        <main className="p-6 max-w-[1440px] w-full mx-auto space-y-6">
+        <main className="p-6 max-w-[1440px] w-full mx-auto space-y-5">
           {/* ==================== TAB 1: ภาพรวมระบบ (OVERVIEW) ==================== */}
           {activeTab === 'overview' && (
             <>
-              {/* Title & Filter */}
+              {/* Title Bar & Date Filter Dropdown */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-gray-800">ภาพรวมระบบ</h2>
-                <div className="flex items-center gap-2 bg-white p-1 rounded-lg border border-gray-200 shadow-sm text-xs">
+                <h2 className="text-[22px] font-bold text-[#1E293B]">ภาพรวมระบบ</h2>
+                <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setDateFilter('ALL')}
-                    className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
-                      dateFilter === 'ALL' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'
-                    }`}
+                    onClick={handleExportCSV}
+                    className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    ข้อมูลทั้งหมด
+                    <svg className="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                    Export CSV
                   </button>
+
                   <button
-                    onClick={() => setDateFilter('TODAY')}
-                    className={`px-3 py-1.5 rounded-md font-semibold cursor-pointer ${
-                      dateFilter === 'TODAY' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'
-                    }`}
+                    onClick={() => setDateFilter((prev) => (prev === 'ALL' ? 'TODAY' : 'ALL'))}
+                    className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-xs flex items-center gap-2 cursor-pointer"
                   >
-                    ข้อมูลวันนี้ {todayInfo.thaiLabel ? `(${todayInfo.thaiLabel})` : ''}
+                    <span>
+                      {dateFilter === 'TODAY'
+                        ? `ข้อมูลวันนี้${todayInfo.thaiLabel ? ` - ${todayInfo.thaiLabel}` : ''}`
+                        : `ข้อมูลทั้งหมด${todayInfo.thaiLabel ? ` - ${todayInfo.thaiLabel}` : ''}`}
+                    </span>
+                    <svg className="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M7 10l5 5 5-5z" />
+                    </svg>
                   </button>
                 </div>
               </div>
 
-              {/* KPI Cards 5 ใบ */}
+              {/* KPI Cards 5 ใบตามภาพต้นแบบ */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                  <p className="text-xs font-semibold text-gray-500">ผู้ใช้งาน LINE OA ทั้งหมด</p>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold text-gray-900">
+                {/* Card 1 */}
+                <div className="bg-white px-5 py-4 rounded-xl border border-gray-200/80 shadow-xs">
+                  <p className="text-[13px] font-semibold text-gray-600">ผู้ใช้งาน LINE OA ทั้งหมด</p>
+                  <div className="mt-2.5 flex items-center gap-2.5">
+                    <span className="text-[26px] font-extrabold text-[#0F172A] leading-none">
                       {stats.totalUsers.toLocaleString()} คน
                     </span>
-                    <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full">
-                      ลงทะเบียน {stats.registeredUsers}
+                    <span className="text-[11px] font-bold bg-[#DCFCE7] text-[#15803D] px-2 py-0.5 rounded-full">
+                      +{stats.registeredUsers} ลงทะเบียน
                     </span>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                  <p className="text-xs font-semibold text-gray-500">การสืบค้น 43 แฟ้ม (สะสม)</p>
-                  <div className="mt-2">
-                    <span className="text-2xl font-extrabold text-gray-900">
+                {/* Card 2 */}
+                <div className="bg-white px-5 py-4 rounded-xl border border-gray-200/80 shadow-xs">
+                  <p className="text-[13px] font-semibold text-gray-600">การสืบค้น 43 แฟ้ม (สะสม)</p>
+                  <div className="mt-2.5">
+                    <span className="text-[26px] font-extrabold text-[#0F172A] leading-none">
                       {stats.totalQueries.toLocaleString()} ครั้ง
                     </span>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                  <p className="text-xs font-semibold text-gray-500">
+                {/* Card 3 */}
+                <div className="bg-white px-5 py-4 rounded-xl border border-gray-200/80 shadow-xs">
+                  <p className="text-[13px] font-semibold text-gray-600">
                     {dateFilter === 'TODAY' ? 'ใบงานแจ้งซ่อมวันนี้' : 'ใบงานแจ้งซ่อมทั้งหมด'}
                   </p>
-                  <div className="mt-1.5">
-                    <span className="text-2xl font-extrabold text-gray-900">
+                  <div className="mt-2">
+                    <span className="text-[26px] font-extrabold text-[#0F172A] leading-none">
                       {stats.totalBaseTickets} รายการ
                     </span>
-                    <p className="text-[11px] mt-1 font-medium">
-                      <span className="text-red-600">ใหม่ {stats.pendingCount}</span> |{' '}
-                      <span className="text-amber-600">กำลังทำ {stats.progressCount}</span> |{' '}
-                      <span className="text-emerald-600">เสร็จแล้ว {stats.resolvedCount}</span>
+                    <p className="text-[12px] mt-1.5 font-medium">
+                      <span className="text-[#DC2626] font-semibold">ใหม่ {stats.pendingCount}</span>{' '}
+                      <span className="text-gray-300">|</span>{' '}
+                      <span className="text-[#D97706] font-semibold">กำลังทำ {stats.progressCount}</span>{' '}
+                      <span className="text-gray-300">|</span>{' '}
+                      <span className="text-[#16A34A] font-semibold">เสร็จแล้ว {stats.resolvedCount}</span>
                     </p>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between">
+                {/* Card 4 */}
+                <div className="bg-white px-5 py-4 rounded-xl border border-gray-200/80 shadow-xs flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-gray-500">อัตราการตอบกลับของบอท</p>
-                    <p className="text-2xl font-extrabold text-gray-900 mt-2">{stats.answerRate}%</p>
+                    <p className="text-[13px] font-semibold text-gray-600">อัตราการตอบกลับของบอท</p>
+                    <p className="text-[26px] font-extrabold text-[#0F172A] leading-none mt-2.5">
+                      {stats.answerRate}%
+                    </p>
                   </div>
-                  <div className="w-11 h-11 rounded-full border-4 border-blue-600 flex items-center justify-center text-[10px] font-bold text-blue-700">
-                    AI
-                  </div>
+                  <svg className="w-12 h-12 -rotate-90 shrink-0" viewBox="0 0 48 48">
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r={miniRadius}
+                      fill="none"
+                      stroke="#E2E8F0"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r={miniRadius}
+                      fill="none"
+                      stroke="#2684FF"
+                      strokeWidth="5"
+                      strokeDasharray={miniCircumference}
+                      strokeDashoffset={miniOffset}
+                      strokeLinecap="round"
+                    />
+                  </svg>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                  <p className="text-xs font-semibold text-gray-500">ฐานความรู้ 43 แฟ้ม</p>
-                  <div className="mt-2 flex items-baseline gap-1.5">
-                    <span className="text-2xl font-extrabold text-gray-900">{docChunks.length}</span>
-                    <span className="text-sm font-semibold text-blue-600">ชุดข้อมูล</span>
+                {/* Card 5 */}
+                <div className="bg-white px-5 py-4 rounded-xl border border-gray-200/80 shadow-xs">
+                  <p className="text-[13px] font-semibold text-gray-600">ความพึงพอใจเฉลี่ย (CSAT)</p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <span className="text-[26px] font-extrabold text-[#0F172A] leading-none">
+                      4.8 / 5
+                    </span>
+                    <svg className="w-6 h-6 text-[#F59E0B]" viewBox="0 0 24 24" fill="currentColor">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
                   </div>
                 </div>
               </div>
 
               {/* Charts Row */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* กราฟซ้าย: แฟ้ม 43 แฟ้มที่ถูกค้นสูงสุด */}
-                <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
-                  <h3 className="font-bold text-gray-800 text-sm mb-4">
+                <div className="bg-white p-5 rounded-xl border border-gray-200/80 shadow-xs">
+                  <h3 className="font-bold text-[#1E293B] text-[15px] mb-4">
                     แฟ้ม 43 แฟ้มที่ถูกค้นสูงสุด
                   </h3>
                   {stats.topFiles.length === 0 ? (
-                    <div className="h-44 flex items-center justify-center text-xs text-gray-400">
-                      ยังไม่มีประวัติการสืบค้น 43 แฟ้ม (ลองทักถามบอทใน LINE เพื่อเก็บสถิติ)
+                    <div className="h-48 flex items-center justify-center text-xs text-gray-400">
+                      ยังไม่มีประวัติการสืบค้น 43 แฟ้ม (ลองพิมพ์ถามบอทใน LINE เพื่อเก็บสถิติ)
                     </div>
                   ) : (
-                    <div className="space-y-3.5">
+                    <div className="space-y-3">
                       {stats.topFiles.map(([fileName, count]) => {
                         const maxVal = stats.topFiles[0][1] || 1;
-                        const widthPct = Math.max(12, Math.round((count / maxVal) * 100));
+                        const widthPct = Math.max(8, Math.round((count / maxVal) * 85));
                         return (
                           <div key={fileName} className="flex items-center gap-3 text-xs">
-                            <span className="w-28 font-semibold text-gray-700 truncate text-right">
+                            <span className="w-28 font-medium text-gray-700 truncate text-right">
                               {fileName}
                             </span>
-                            <div className="flex-1 bg-gray-100 rounded-md h-6 overflow-hidden">
+                            <div className="flex-1 flex items-center gap-2">
                               <div
-                                className="bg-[#2563EB] h-full rounded-md transition-all duration-500"
+                                className="bg-[#2684FF] h-6 rounded-xs transition-all duration-500"
                                 style={{ width: `${widthPct}%` }}
                               />
+                              <span className="font-semibold text-gray-700">{count}</span>
                             </div>
-                            <span className="w-10 font-bold text-gray-700">{count}</span>
                           </div>
                         );
                       })}
+                      {/* แกน X ด้านล่าง */}
+                      <div className="flex items-center gap-3 pt-1">
+                        <span className="w-28" />
+                        <div className="flex-1 flex justify-between text-[11px] text-gray-500 border-t border-gray-200 pt-1.5 pr-6">
+                          <span>0</span>
+                          <span>{Math.ceil((stats.topFiles[0][1] || 5) * 0.25)}</span>
+                          <span>{Math.ceil((stats.topFiles[0][1] || 5) * 0.5)}</span>
+                          <span>{Math.ceil((stats.topFiles[0][1] || 5) * 0.75)}</span>
+                          <span>{stats.topFiles[0][1] || 5}</span>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
 
                 {/* กราฟขวา: ปัญหา IT ที่แจ้งมากที่สุด (Donut Chart) */}
-                <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm">
-                  <h3 className="font-bold text-gray-800 text-sm mb-4">
+                <div className="bg-white p-5 rounded-xl border border-gray-200/80 shadow-xs">
+                  <h3 className="font-bold text-[#1E293B] text-[15px] mb-4">
                     ปัญหา IT ที่แจ้งมากที่สุด
                   </h3>
                   {tickets.length === 0 ? (
-                    <div className="h-44 flex items-center justify-center text-xs text-gray-400">
+                    <div className="h-48 flex items-center justify-center text-xs text-gray-400">
                       ยังไม่มีข้อมูลใบงานแจ้งซ่อมในระบบ
                     </div>
                   ) : (
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-8">
-                      <svg width="144" height="144" viewBox="0 0 144 144" className="-rotate-90 shrink-0">
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-7 py-2">
+                      <svg width="150" height="150" viewBox="0 0 144 144" className="-rotate-90 shrink-0">
                         {stats.categoryStats.map((item) => {
-                          const strokeDasharray = `${(item.percent / 100) * circumference} ${circumference}`;
+                          const gap = stats.categoryStats.length > 1 ? 2 : 0;
+                          const segLen = Math.max(0, (item.percent / 100) * circumference - gap);
+                          const strokeDasharray = `${segLen} ${circumference}`;
                           const strokeDashoffset = -((cumulativePercent / 100) * circumference);
                           cumulativePercent += item.percent;
                           return (
@@ -653,7 +830,7 @@ export default function Dashboard() {
                               r={radius}
                               fill="transparent"
                               stroke={item.color}
-                              strokeWidth="22"
+                              strokeWidth="24"
                               strokeDasharray={strokeDasharray}
                               strokeDashoffset={strokeDashoffset}
                             />
@@ -661,18 +838,18 @@ export default function Dashboard() {
                         })}
                       </svg>
 
-                      <div className="space-y-2 text-xs w-full max-w-xs">
+                      <div className="space-y-2.5 text-xs w-full max-w-xs">
                         {stats.categoryStats.map((item) => (
                           <div key={item.name} className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 truncate">
                               <span
-                                className="w-3 h-3 rounded-sm shrink-0"
+                                className="w-3 h-3 rounded-xs shrink-0"
                                 style={{ backgroundColor: item.color }}
                               />
-                              <span className="text-gray-700 truncate">{item.name}</span>
+                              <span className="text-gray-700 font-medium truncate">{item.name}</span>
                             </div>
                             <span className="font-bold text-gray-800 shrink-0">
-                              {item.percent}% ({item.count})
+                              {item.percent}%
                             </span>
                           </div>
                         ))}
@@ -683,32 +860,32 @@ export default function Dashboard() {
               </div>
 
               {/* Bottom Row: คิวงานแจ้งซ่อมล่าสุด + คำค้นหาที่บอทตอบไม่ได้ */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* ซ้าย 2 คอลัมน์: รายการแจ้งซ่อม IT (คิวงานล่าสุด) */}
-                <div className="lg:col-span-2 bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200/80 shadow-xs overflow-hidden">
                   <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-                    <h3 className="font-bold text-gray-800 text-sm">
+                    <h3 className="font-bold text-[#1E293B] text-[15px]">
                       รายการแจ้งซ่อม IT (คิวงานล่าสุด)
                     </h3>
                     <button
                       onClick={() => setActiveTab('tickets')}
-                      className="text-xs text-blue-600 hover:underline font-semibold cursor-pointer"
+                      className="text-xs text-[#2672D9] hover:underline font-semibold cursor-pointer"
                     >
-                      ดูทั้งหมด →
+                      ดูทั้งหมด
                     </button>
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="min-w-full text-xs">
-                      <thead className="bg-gray-50 text-gray-600 border-b border-gray-100">
+                    <table className="min-w-full text-[12.5px]">
+                      <thead className="bg-[#F8FAFC] text-gray-600 border-b border-gray-100">
                         <tr>
-                          <th className="py-3 px-4 text-left font-semibold">ID</th>
-                          <th className="py-3 px-4 text-left font-semibold">เวลาที่แจ้ง</th>
-                          <th className="py-3 px-4 text-left font-semibold">ผู้แจ้ง / แผนก</th>
-                          <th className="py-3 px-4 text-left font-semibold">รายละเอียดปัญหา</th>
-                          <th className="py-3 px-4 text-center font-semibold">ความเร่งด่วน</th>
-                          <th className="py-3 px-4 text-center font-semibold">สถานะ</th>
-                          <th className="py-3 px-4 text-center font-semibold">จัดการ</th>
+                          <th className="py-3 px-4 text-left font-bold">ID</th>
+                          <th className="py-3 px-4 text-left font-bold">เวลาที่แจ้ง</th>
+                          <th className="py-3 px-4 text-left font-bold">ผู้แจ้ง/แผนก</th>
+                          <th className="py-3 px-4 text-left font-bold">รายละเอียดปัญหา</th>
+                          <th className="py-3 px-4 text-center font-bold">ความเร่งด่วน</th>
+                          <th className="py-3 px-4 text-center font-bold">สถานะ</th>
+                          <th className="py-3 px-4 text-center font-bold">จัดการ</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
@@ -716,8 +893,10 @@ export default function Dashboard() {
                           const urgent = isUrgentTicket(ticket.description || '');
                           return (
                             <tr key={ticket.id} className="hover:bg-blue-50/40">
-                              <td className="py-3 px-4 font-bold text-gray-700">#{ticket.id}</td>
-                              <td className="py-3 px-4 text-gray-500 whitespace-nowrap">
+                              <td className="py-3 px-4 font-bold text-gray-800">
+                                {ticket.displayId}
+                              </td>
+                              <td className="py-3 px-4 text-gray-600 whitespace-nowrap">
                                 {new Date(ticket.created_at).toLocaleString('th-TH', {
                                   dateStyle: 'short',
                                   timeStyle: 'short',
@@ -731,20 +910,20 @@ export default function Dashboard() {
                                   {ticket.user?.department || '-'}
                                 </p>
                               </td>
-                              <td className="py-3 px-4 max-w-[200px]">
+                              <td className="py-3 px-4 max-w-[190px]">
                                 <p className="truncate font-medium text-gray-800">
                                   {ticket.description}
                                 </p>
                                 {ticket.image_url && (
-                                  <span className="text-[10px] text-blue-600">📎 มีรูปภาพแนบ</span>
+                                  <span className="text-[11px] text-[#2672D9]">มีรูปภาพแนบ</span>
                                 )}
                               </td>
                               <td className="py-3 px-4 text-center">
                                 <span
-                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                                  className={`px-3 py-1 rounded-full text-[11px] font-bold inline-block ${
                                     urgent
-                                      ? 'bg-red-500 text-white'
-                                      : 'bg-amber-400 text-gray-900'
+                                      ? 'bg-[#DC2626] text-white'
+                                      : 'bg-[#EAB308] text-white'
                                   }`}
                                 >
                                   {urgent ? 'ด่วนมาก' : 'ปกติ'}
@@ -752,12 +931,12 @@ export default function Dashboard() {
                               </td>
                               <td className="py-3 px-4 text-center">
                                 <span
-                                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-block ${
+                                  className={`px-3 py-1 rounded-full text-[11px] font-bold inline-block whitespace-nowrap ${
                                     ticket.status === 'Pending'
-                                      ? 'bg-gray-500 text-white'
+                                      ? 'bg-[#64748B] text-white'
                                       : ticket.status === 'In Progress'
-                                      ? 'bg-orange-500 text-white'
-                                      : 'bg-emerald-600 text-white'
+                                      ? 'bg-[#F97316] text-white'
+                                      : 'bg-[#16A34A] text-white'
                                   }`}
                                 >
                                   {ticket.status === 'Pending'
@@ -770,7 +949,7 @@ export default function Dashboard() {
                               <td className="py-3 px-4 text-center">
                                 <button
                                   onClick={() => handleViewDetails(ticket)}
-                                  className="bg-[#2563EB] hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-sm whitespace-nowrap cursor-pointer"
+                                  className="bg-[#2672D9] hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold shadow-xs whitespace-nowrap cursor-pointer"
                                 >
                                   รับงาน / อัปเดตผ่าน LINE
                                 </button>
@@ -784,8 +963,8 @@ export default function Dashboard() {
                 </div>
 
                 {/* ขวา 1 คอลัมน์: คำค้นหาที่บอทตอบไม่ได้ (Unanswered Queries) */}
-                <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 flex flex-col">
-                  <h3 className="font-bold text-gray-800 text-sm mb-3">
+                <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs p-5 flex flex-col">
+                  <h3 className="font-bold text-[#1E293B] text-[15px] mb-3">
                     คำค้นหาที่บอทตอบไม่ได้ (Unanswered Queries)
                   </h3>
                   {stats.unansweredLogs.length === 0 ? (
@@ -795,21 +974,15 @@ export default function Dashboard() {
                   ) : (
                     <div className="divide-y divide-gray-100">
                       {stats.unansweredLogs.map((log) => (
-                        <div key={log.id} className="py-3 flex items-center justify-between gap-3">
+                        <div key={log.id} className="py-3.5 flex items-center justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-gray-800 truncate">
+                            <p className="text-[13px] font-medium text-gray-800 truncate">
                               {log.question}
-                            </p>
-                            <p className="text-[10px] text-gray-400">
-                              {new Date(log.created_at).toLocaleString('th-TH', {
-                                dateStyle: 'short',
-                                timeStyle: 'short',
-                              })}
                             </p>
                           </div>
                           <button
                             onClick={() => openTrainModal(log)}
-                            className="shrink-0 bg-[#2563EB] hover:bg-blue-700 text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg shadow-sm cursor-pointer"
+                            className="shrink-0 bg-[#2672D9] hover:bg-blue-700 text-white text-[11.5px] font-semibold px-3.5 py-1.5 rounded-lg shadow-xs cursor-pointer"
                           >
                             สอนบอท (Train)
                           </button>
@@ -824,9 +997,9 @@ export default function Dashboard() {
 
           {/* ==================== TAB 2: จัดการงานแจ้งซ่อม ==================== */}
           {activeTab === 'tickets' && (
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-bold text-gray-800 text-base">
+                <h2 className="font-bold text-[#1E293B] text-base">
                   รายการใบงานแจ้งซ่อม IT ทั้งหมด ({filteredTickets.length})
                 </h2>
                 <div className="flex items-center gap-2 text-xs">
@@ -836,7 +1009,7 @@ export default function Dashboard() {
                       onClick={() => setStatusFilter(st)}
                       className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
                         statusFilter === st
-                          ? 'bg-blue-600 text-white'
+                          ? 'bg-[#2672D9] text-white'
                           : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                       }`}
                     >
@@ -854,20 +1027,20 @@ export default function Dashboard() {
 
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
-                  <thead className="bg-blue-50 text-gray-700 border-b border-blue-100">
+                  <thead className="bg-[#F8FAFC] text-gray-700 border-b border-gray-100">
                     <tr>
-                      <th className="py-3.5 px-5 text-left font-semibold">ID</th>
-                      <th className="py-3.5 px-5 text-left font-semibold">เวลาแจ้ง</th>
-                      <th className="py-3.5 px-5 text-left font-semibold">ผู้แจ้ง / กลุ่มงาน</th>
-                      <th className="py-3.5 px-5 text-left font-semibold">รายละเอียด</th>
-                      <th className="py-3.5 px-5 text-center font-semibold">สถานะ</th>
-                      <th className="py-3.5 px-5 text-center font-semibold">จัดการ</th>
+                      <th className="py-3.5 px-5 text-left font-bold">ID</th>
+                      <th className="py-3.5 px-5 text-left font-bold">เวลาแจ้ง</th>
+                      <th className="py-3.5 px-5 text-left font-bold">ผู้แจ้ง / กลุ่มงาน</th>
+                      <th className="py-3.5 px-5 text-left font-bold">รายละเอียด</th>
+                      <th className="py-3.5 px-5 text-center font-bold">สถานะ</th>
+                      <th className="py-3.5 px-5 text-center font-bold">จัดการ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {filteredTickets.map((ticket) => (
                       <tr key={ticket.id} className="hover:bg-blue-50/40">
-                        <td className="py-3.5 px-5 font-bold">#{ticket.id}</td>
+                        <td className="py-3.5 px-5 font-bold">{ticket.displayId}</td>
                         <td className="py-3.5 px-5 text-gray-600 whitespace-nowrap">
                           {new Date(ticket.created_at).toLocaleString('th-TH', {
                             dateStyle: 'short',
@@ -881,17 +1054,17 @@ export default function Dashboard() {
                         <td className="py-3.5 px-5 max-w-md">
                           <p className="truncate">{ticket.description}</p>
                           {ticket.image_url && (
-                            <span className="text-xs text-blue-600">📎 มีรูปภาพแนบ</span>
+                            <span className="text-xs text-[#2672D9]">มีรูปภาพแนบ</span>
                           )}
                         </td>
                         <td className="py-3.5 px-5 text-center">
                           <span
                             className={`px-3 py-1 text-xs font-bold rounded-full inline-block w-28 ${
                               ticket.status === 'Pending'
-                                ? 'bg-red-100 text-red-700'
+                                ? 'bg-[#64748B] text-white'
                                 : ticket.status === 'In Progress'
-                                ? 'bg-yellow-100 text-yellow-700'
-                                : 'bg-green-100 text-green-700'
+                                ? 'bg-[#F97316] text-white'
+                                : 'bg-[#16A34A] text-white'
                             }`}
                           >
                             {ticket.status === 'Pending'
@@ -904,9 +1077,9 @@ export default function Dashboard() {
                         <td className="py-3.5 px-5 text-center">
                           <button
                             onClick={() => handleViewDetails(ticket)}
-                            className="bg-gray-800 hover:bg-gray-700 text-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                            className="bg-[#2672D9] hover:bg-blue-700 text-white px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
                           >
-                            ดูข้อมูล / ปิดงาน
+                            รับงาน / อัปเดตผ่าน LINE
                           </button>
                         </td>
                       </tr>
@@ -919,10 +1092,10 @@ export default function Dashboard() {
 
           {/* ==================== TAB 3: ข้อมูล 43 แฟ้ม ==================== */}
           {activeTab === 'docs' && (
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
+            <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-bold text-gray-800 text-base">
+                  <h2 className="font-bold text-[#1E293B] text-base">
                     ฐานความรู้โครงสร้างข้อมูล 43 แฟ้มในระบบ ({docChunks.length} ชุดข้อมูล)
                   </h2>
                   <p className="text-xs text-gray-500">
@@ -935,17 +1108,17 @@ export default function Dashboard() {
                     setTrainAnswer('');
                     setTrainTarget({ id: 0, created_at: '', question: '', is_answered: false });
                   }}
-                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer"
+                  className="bg-[#2672D9] hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer"
                 >
                   + เพิ่มความรู้ให้บอท
                 </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {docChunks.map((doc) => (
+                {docChunks.map((doc, idx) => (
                   <div key={doc.id} className="p-3.5 rounded-lg border border-gray-200 bg-gray-50 text-xs space-y-1.5">
-                    <div className="flex justify-between text-[11px] font-semibold text-blue-700">
-                      <span>#{doc.id}</span>
+                    <div className="flex justify-between text-[11px] font-semibold text-[#2672D9]">
+                      <span>#{idx + 1}</span>
                       <span>{doc.metadata?.source || '43-files-standard'}</span>
                     </div>
                     <p className="text-gray-700 line-clamp-4 whitespace-pre-wrap">{doc.content}</p>
@@ -957,21 +1130,21 @@ export default function Dashboard() {
 
           {/* ==================== TAB 4: ประวัติการค้นหา ==================== */}
           {activeTab === 'logs' && (
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-gray-100">
-                <h2 className="font-bold text-gray-800 text-base">
+                <h2 className="font-bold text-[#1E293B] text-base">
                   ประวัติการถาม-ตอบ AI 43 แฟ้ม ({chatLogs.length} รายการล่าสุด)
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-xs">
-                  <thead className="bg-gray-50 text-gray-600 border-b">
+                  <thead className="bg-[#F8FAFC] text-gray-600 border-b">
                     <tr>
-                      <th className="py-3 px-4 text-left">เวลา</th>
-                      <th className="py-3 px-4 text-left">หมวดแฟ้ม</th>
-                      <th className="py-3 px-4 text-left">คำถามจากเจ้าหน้าที่</th>
-                      <th className="py-3 px-4 text-left">คำตอบของบอท</th>
-                      <th className="py-3 px-4 text-center">สถานะการตอบ</th>
+                      <th className="py-3 px-4 text-left font-bold">เวลา</th>
+                      <th className="py-3 px-4 text-left font-bold">หมวดแฟ้ม</th>
+                      <th className="py-3 px-4 text-left font-bold">คำถามจากเจ้าหน้าที่</th>
+                      <th className="py-3 px-4 text-left font-bold">คำตอบของบอท</th>
+                      <th className="py-3 px-4 text-center font-bold">สถานะการตอบ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -983,7 +1156,7 @@ export default function Dashboard() {
                             timeStyle: 'short',
                           })}
                         </td>
-                        <td className="py-3 px-4 font-semibold text-blue-700">{log.file_tag || '-'}</td>
+                        <td className="py-3 px-4 font-semibold text-[#2672D9]">{log.file_tag || '-'}</td>
                         <td className="py-3 px-4 font-medium max-w-xs">{log.question}</td>
                         <td className="py-3 px-4 text-gray-600 max-w-md truncate">{log.answer || '-'}</td>
                         <td className="py-3 px-4 text-center">
@@ -994,9 +1167,9 @@ export default function Dashboard() {
                           ) : (
                             <button
                               onClick={() => openTrainModal(log)}
-                              className="bg-blue-600 text-white px-2.5 py-1 rounded-full font-bold cursor-pointer"
+                              className="bg-[#2672D9] text-white px-3 py-1 rounded-full font-bold cursor-pointer"
                             >
-                              สอนบอท
+                              สอนบอท (Train)
                             </button>
                           )}
                         </td>
@@ -1010,30 +1183,32 @@ export default function Dashboard() {
 
           {/* ==================== TAB 5: ผู้ใช้งาน & การลงทะเบียน ==================== */}
           {activeTab === 'users' && (
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-gray-100">
-                <h2 className="font-bold text-gray-800 text-base">
+                <h2 className="font-bold text-[#1E293B] text-base">
                   รายชื่อเจ้าหน้าที่ผู้ใช้งาน LINE OA ({users.length} บัญชี)
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
-                  <thead className="bg-gray-50 text-gray-600 border-b">
+                  <thead className="bg-[#F8FAFC] text-gray-600 border-b">
                     <tr>
-                      <th className="py-3 px-5 text-left">ชื่อ-นามสกุล</th>
-                      <th className="py-3 px-5 text-left">กลุ่มงาน / แผนก</th>
-                      <th className="py-3 px-5 text-left">สถานที่ / ห้อง</th>
-                      <th className="py-3 px-5 text-left">เบอร์โทรศัพท์</th>
-                      <th className="py-3 px-5 text-center">สถานะลงทะเบียน</th>
+                      <th className="py-3 px-5 text-left font-bold">ลำดับ</th>
+                      <th className="py-3 px-5 text-left font-bold">ชื่อ-นามสกุล</th>
+                      <th className="py-3 px-5 text-left font-bold">กลุ่มงาน / แผนก</th>
+                      <th className="py-3 px-5 text-left font-bold">สถานที่ / ห้อง</th>
+                      <th className="py-3 px-5 text-left font-bold">เบอร์โทรศัพท์</th>
+                      <th className="py-3 px-5 text-center font-bold">สถานะลงทะเบียน</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {users.map((u) => (
+                    {users.map((u, idx) => (
                       <tr key={u.line_uid} className="hover:bg-gray-50">
+                        <td className="py-3 px-5 font-bold text-gray-600">{idx + 1}</td>
                         <td className="py-3 px-5 font-semibold">{u.name || '(ยังไม่ระบุชื่อ)'}</td>
                         <td className="py-3 px-5 text-gray-600">{u.department || '-'}</td>
                         <td className="py-3 px-5 text-gray-600">{u.location || '-'}</td>
-                        <td className="py-3 px-5 text-blue-600">{u.phone || '-'}</td>
+                        <td className="py-3 px-5 text-[#2672D9]">{u.phone || '-'}</td>
                         <td className="py-3 px-5 text-center">
                           <span
                             className={`px-3 py-1 rounded-full text-xs font-bold ${
@@ -1052,6 +1227,67 @@ export default function Dashboard() {
               </div>
             </div>
           )}
+
+          {/* ==================== TAB 6: ส่งข้อความ (BROADCAST) ==================== */}
+          {activeTab === 'broadcast' && (
+            <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs p-6 max-w-2xl space-y-4">
+              <div>
+                <h2 className="font-bold text-[#1E293B] text-base">
+                  ส่งข้อความประกาศถึงผู้ใช้งาน LINE OA (Broadcast)
+                </h2>
+                <p className="text-xs text-gray-500 mt-1">
+                  ใช้สำหรับแจ้งข่าวสารด่วน เช่น แจ้งปิดปรับปรุงระบบ HOSxP หรือประกาศอัปเดตโครงสร้าง 43 แฟ้ม
+                </p>
+              </div>
+              <form onSubmit={handleBroadcastSubmit} className="space-y-4">
+                <textarea
+                  rows={5}
+                  required
+                  value={broadcastMsg}
+                  onChange={(e) => setBroadcastMsg(e.target.value)}
+                  placeholder="พิมพ์ข้อความประกาศที่ต้องการส่งถึงเจ้าหน้าที่ทุกคน..."
+                  className="w-full border border-gray-300 rounded-xl p-3.5 text-sm focus:outline-none focus:border-[#2672D9]"
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-amber-600">
+                    หมายเหตุ: แผนฟรี LINE OA มีโควตาข้อความ Broadcast/Push รวม 300 ข้อความ/เดือน
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={broadcastSending}
+                    className="bg-[#2672D9] hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {broadcastSending ? 'กำลังส่งข้อความ...' : 'ส่งข้อความ Broadcast'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* ==================== TAB 7: ตั้งค่าบอท ==================== */}
+          {activeTab === 'settings' && (
+            <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs p-6 max-w-2xl space-y-4 text-sm">
+              <h2 className="font-bold text-[#1E293B] text-base">ข้อมูลการเชื่อมต่อระบบและตั้งค่าบอท</h2>
+              <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                <div className="p-4 flex justify-between bg-gray-50/60">
+                  <span className="text-gray-600">สถานะ Webhook</span>
+                  <span className="font-semibold text-emerald-600">ออนไลน์ (Vercel Cloud 24 ชม.)</span>
+                </div>
+                <div className="p-4 flex justify-between">
+                  <span className="text-gray-600">โมเดล AI ประมวลผลคำตอบ</span>
+                  <span className="font-semibold text-gray-800">Gemini 3.5 Flash-Lite + Embedding-001</span>
+                </div>
+                <div className="p-4 flex justify-between bg-gray-50/60">
+                  <span className="text-gray-600">ฐานข้อมูลเวกเตอร์ (pgvector)</span>
+                  <span className="font-semibold text-gray-800">Supabase ({docChunks.length} ชุดข้อมูล)</span>
+                </div>
+                <div className="p-4 flex justify-between">
+                  <span className="text-gray-600">จำนวนผู้ใช้งานในระบบ</span>
+                  <span className="font-semibold text-gray-800">{users.length} บัญชี</span>
+                </div>
+              </div>
+            </div>
+          )}
         </main>
       </div>
 
@@ -1059,9 +1295,9 @@ export default function Dashboard() {
       {selectedTicket && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh] overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-600 to-blue-800 px-6 py-4 flex justify-between items-center shrink-0">
+            <div className="bg-[#113255] px-6 py-4 flex justify-between items-center shrink-0">
               <h2 className="text-white font-bold text-lg">
-                รายละเอียดการแจ้งปัญหา #{selectedTicket.id}
+                รายละเอียดการแจ้งปัญหา #{selectedTicket.displayId}
               </h2>
               <button
                 onClick={() => setSelectedTicket(null)}
@@ -1090,7 +1326,7 @@ export default function Dashboard() {
                   {selectedTicket.user?.phone ? (
                     <a
                       href={`tel:${selectedTicket.user.phone}`}
-                      className="font-semibold text-blue-600 hover:underline"
+                      className="font-semibold text-[#2672D9] hover:underline"
                     >
                       {selectedTicket.user.phone}
                     </a>
@@ -1108,18 +1344,18 @@ export default function Dashboard() {
                   </p>
                 </div>
                 <span
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-full shrink-0 mt-5 ${
+                  className={`px-3.5 py-1.5 text-xs font-bold rounded-full shrink-0 mt-5 text-white ${
                     selectedTicket.status === 'Pending'
-                      ? 'bg-red-100 text-red-700'
+                      ? 'bg-[#64748B]'
                       : selectedTicket.status === 'In Progress'
-                      ? 'bg-yellow-100 text-yellow-700'
-                      : 'bg-green-100 text-green-700'
+                      ? 'bg-[#F97316]'
+                      : 'bg-[#16A34A]'
                   }`}
                 >
                   {selectedTicket.status === 'Pending'
                     ? 'รอดำเนินการ'
                     : selectedTicket.status === 'In Progress'
-                    ? 'รับเรื่องแล้ว'
+                    ? 'กำลังแก้ไข'
                     : 'ปิดงานแล้ว'}
                 </span>
               </div>
@@ -1141,7 +1377,7 @@ export default function Dashboard() {
                 {selectedTicket.status !== 'Resolved' ? (
                   <button
                     onClick={() => updateStatus(selectedTicket, 'Resolved', true)}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3.5 rounded-xl font-bold text-base shadow-md cursor-pointer"
+                    className="w-full bg-[#16A34A] hover:bg-green-700 text-white py-3.5 rounded-xl font-bold text-base shadow-md cursor-pointer"
                   >
                     ซ่อมเสร็จแล้ว (คลิกเพื่อปิดงานและแจ้งเตือน LINE)
                   </button>
@@ -1163,7 +1399,7 @@ export default function Dashboard() {
             onSubmit={handleTrainSubmit}
             className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden"
           >
-            <div className="bg-[#0F294A] px-6 py-4 flex justify-between items-center">
+            <div className="bg-[#113255] px-6 py-4 flex justify-between items-center">
               <h3 className="text-white font-bold text-base">สอนบอทเพิ่มฐานความรู้ 43 แฟ้ม</h3>
               <button
                 type="button"
@@ -1181,7 +1417,7 @@ export default function Dashboard() {
                   required
                   value={trainQuestion}
                   onChange={(e) => setTrainQuestion(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#2672D9]"
                 />
               </div>
               <div>
@@ -1194,7 +1430,7 @@ export default function Dashboard() {
                   value={trainAnswer}
                   onChange={(e) => setTrainAnswer(e.target.value)}
                   placeholder="ระบุคำอธิบาย รหัสมาตรฐาน หรือเงื่อนไขของฟิลด์ให้ชัดเจน..."
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#2672D9]"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -1208,7 +1444,7 @@ export default function Dashboard() {
                 <button
                   type="submit"
                   disabled={trainingLoading}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg bg-[#2672D9] hover:bg-blue-700 text-white font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {trainingLoading ? 'กำลังบันทึกเวกเตอร์...' : 'บันทึกและสอนบอท'}
                 </button>
