@@ -9,7 +9,22 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 );
 
-// ฟังก์ชันส่งข้อความตอบกลับหา LINE
+const FILE_KEYWORDS = [
+  'PERSON', 'SERVICE', 'DRUGALLERGY', 'DIAGNOSIS', 'CHRONIC', 'ADDRESS',
+  'DEATH', 'EPI', 'ANC', 'LABOR', 'NEWBORN', 'NUTRITION', 'FP', 'SCREEN',
+  'LABFU', 'PROCEDURE', 'APPOINTMENT', 'ACCIDENT', 'DENTAL', 'REHABILITATION',
+  'ICF', 'SPECIALPP', 'DISABILITY', 'PROVIDER', 'CARD', 'DRUG_OPD', 'DRUG_IPD',
+  'CHARGE_OPD', 'CHARGE_IPD', 'ADMISSION', 'WOMEN', 'POSTNATAL', 'PRENATAL',
+];
+
+function detectFileTag(text) {
+  const upper = text.toUpperCase();
+  for (const name of FILE_KEYWORDS) {
+    if (upper.includes(name)) return name;
+  }
+  return 'ทั่วไป / อื่นๆ';
+}
+
 async function replyLine(replyToken, messages) {
   const res = await fetch('https://api.line.me/v2/bot/message/reply', {
     method: 'POST',
@@ -24,8 +39,7 @@ async function replyLine(replyToken, messages) {
   }
 }
 
-// ฟังก์ชันค้นหาเอกสาร 43 แฟ้มจาก Supabase และสรุปคำตอบด้วย Gemini API
-async function askGeminiRAG(userMessage) {
+async function askGeminiRAG(userMessage, lineUid) {
   if (userMessage === 'สอบถามข้อมูล 43 แฟ้ม') {
     return (
       'สวัสดีครับ! พิมพ์คำถามเกี่ยวกับโครงสร้างข้อมูล 43 แฟ้มได้เลยครับ เช่น:\n' +
@@ -35,11 +49,8 @@ async function askGeminiRAG(userMessage) {
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error('Missing GEMINI_API_KEY');
-  }
+  if (!apiKey) throw new Error('Missing GEMINI_API_KEY');
 
-  // 1. แปลงคำถามเป็นเวกเตอร์ 768 มิติ
   const embRes = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`,
     {
@@ -56,7 +67,6 @@ async function askGeminiRAG(userMessage) {
   const embJson = await embRes.json();
   const queryEmbedding = embJson.embedding?.values;
 
-  // 2. ค้นหา 8 ท่อนเอกสารที่ใกล้เคียงที่สุดจาก Supabase
   const { data: matchedDocs, error: rpcError } = await supabase.rpc('match_documents_43', {
     query_embedding: queryEmbedding,
     match_count: 8,
@@ -65,13 +75,12 @@ async function askGeminiRAG(userMessage) {
 
   const context = (matchedDocs || []).map((doc) => doc.content).join('\n\n---\n\n');
 
-  // 3. ส่งเนื้อหาที่ค้นเจอให้ Gemini สรุปคำตอบภาษาไทย
   const prompt = `คุณคือผู้ช่วย AI ด้านมาตรฐานโครงสร้างข้อมูลสุขภาพ 43 แฟ้ม ของสำนักงานสาธารณสุขจังหวัดขอนแก่น
 จงตอบคำถามโดยอ้างอิงจาก "เอกสารอ้างอิง" ด้านล่างนี้เท่านั้น
 กฎการตอบ:
 - ตอบเป็นภาษาไทยที่สุภาพ กระชับ อ่านง่ายบนแชท LINE (หลีกเลี่ยงการใช้ตาราง Markdown)
 - เรียบเรียงคำตอบให้จบประโยคสมบูรณ์ ห้ามคัดลอกประโยคที่ขาดครึ่งท่อนมาตอบ
-- หากเอกสารอ้างอิงไม่มีข้อมูลที่ตอบคำถามนี้ได้ ให้ตอบตรงๆ ว่าไม่พบข้อมูลในเอกสารที่มีอยู่ ห้ามแต่งข้อมูลหรือเดาเอง
+- หากเอกสารอ้างอิงไม่มีข้อมูลที่ตอบคำถามนี้ได้ ให้ตอบขึ้นต้นว่า "ไม่พบข้อมูลในเอกสารที่มีอยู่" ห้ามแต่งข้อมูลหรือเดาเอง
 
 เอกสารอ้างอิง:
 ${context}
@@ -87,10 +96,7 @@ ${userMessage}`;
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 1024,
-        },
+        generationConfig: { temperature: 0.2, maxOutputTokens: 1024 },
       }),
     }
   );
@@ -98,7 +104,24 @@ ${userMessage}`;
   const genJson = await genRes.json();
   const answer =
     genJson.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-    'ขออภัยครับ ไม่สามารถสร้างคำตอบได้ในขณะนี้';
+    'ไม่พบข้อมูลในเอกสารที่มีอยู่';
+
+  const isAnswered = !answer.includes('ไม่พบข้อมูลในเอกสาร');
+  const fileTag = detectFileTag(`${userMessage} ${answer}`);
+
+  try {
+    await supabase.from('chat_logs').insert([
+      {
+        line_uid: lineUid,
+        question: userMessage,
+        answer,
+        file_tag: fileTag,
+        is_answered: isAnswered,
+      },
+    ]);
+  } catch (logErr) {
+    console.error('Insert Chat Log Error:', logErr);
+  }
 
   return `${answer}\n\nหากต้องการแจ้งปัญหาไอที กรุณาพิมพ์คำว่า "แจ้งปัญหา" นำหน้าข้อความครับ`;
 }
@@ -109,7 +132,6 @@ export async function POST(request) {
     const signature = request.headers.get('x-line-signature') || '';
     const channelSecret = process.env.LINE_CHANNEL_SECRET || '';
 
-    // ตรวจสอบลายเซ็นความปลอดภัยจาก LINE
     if (channelSecret) {
       const expectedSignature = crypto
         .createHmac('sha256', channelSecret)
@@ -127,7 +149,6 @@ export async function POST(request) {
     ).replace(/\/$/, '');
 
     for (const event of events) {
-      // คำสั่ง !getid ใช้ได้ทั้งแชทส่วนตัวและในกลุ่ม
       if (
         event.type === 'message' &&
         event.message.type === 'text' &&
@@ -142,20 +163,16 @@ export async function POST(request) {
         continue;
       }
 
-      // ข้ามข้อความอื่นๆ ในกลุ่ม เพื่อไม่ให้บอทเผลอตอบตอนทีมคุยงานกัน
       if (event.source?.type !== 'user') continue;
-
       const userId = event.source.userId;
       if (!userId) continue;
 
-      // บันทึก line_uid เบื้องต้น (ครอบ try/catch กันกระทบระบบ AI)
       try {
         await supabase.from('users').upsert({ line_uid: userId }, { onConflict: 'line_uid' });
       } catch (e) {
         console.error('Upsert User Error:', e);
       }
 
-      // กรณี 1: ผู้ใช้ส่ง "ข้อความ"
       if (event.type === 'message' && event.message.type === 'text') {
         const userMessage = event.message.text.trim();
         const isIssueReport =
@@ -165,20 +182,15 @@ export async function POST(request) {
           const cleanDescription = userMessage.replace(/แจ้งปัญหา|แจ้งซ่อม/g, '').trim();
           const finalDescription = cleanDescription || '(ไม่มีรายละเอียดเพิ่มเติม)';
 
-          // 1. เช็กข้อมูลผู้แจ้งในตาราง users
           const { data: userInfo } = await supabase
             .from('users')
             .select('name, department, location, phone')
             .eq('line_uid', userId)
             .maybeSingle();
 
-          // 2. คนใหม่ยังไม่ลงทะเบียน -> ส่งการ์ดเปิดฟอร์ม LIFF
           if (!userInfo || !userInfo.name) {
             const liffId = process.env.LIFF_ID;
-            if (!liffId) {
-              console.error('Missing LIFF_ID');
-              continue;
-            }
+            if (!liffId) continue;
             const liffUrl = cleanDescription
               ? `https://liff.line.me/${liffId}?desc=${encodeURIComponent(cleanDescription)}`
               : `https://liff.line.me/${liffId}`;
@@ -239,13 +251,11 @@ export async function POST(request) {
             continue;
           }
 
-          // 3. คนเก่าลงทะเบียนแล้ว -> บันทึก Ticket
           const { error: ticketError } = await supabase
             .from('tickets')
             .insert([{ line_uid: userId, description: finalDescription, status: 'Pending' }]);
 
           if (ticketError) {
-            console.error('Insert Ticket Error:', ticketError);
             await replyLine(event.replyToken, [
               { type: 'text', text: 'บันทึกข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้งครับ' },
             ]);
@@ -259,7 +269,6 @@ export async function POST(request) {
             },
           ]);
 
-          // 4. ยิงการ์ดเข้ากลุ่ม IT ผ่าน /api/notify
           await fetch(`${dashboardUrl}/api/notify`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -274,9 +283,8 @@ export async function POST(request) {
             }),
           });
         } else {
-          // โหมด 2: AI Chatbot (43 แฟ้มผ่าน Supabase + Gemini)
           try {
-            const answer = await askGeminiRAG(userMessage);
+            const answer = await askGeminiRAG(userMessage, userId);
             await replyLine(event.replyToken, [{ type: 'text', text: answer }]);
           } catch (aiError) {
             console.error('AI RAG Error:', aiError);
@@ -288,10 +296,7 @@ export async function POST(request) {
             ]);
           }
         }
-      }
-
-      // กรณี 2: ผู้ใช้ส่ง "รูปภาพ"
-      else if (event.type === 'message' && event.message.type === 'image') {
+      } else if (event.type === 'message' && event.message.type === 'image') {
         const messageId = event.message.id;
         const { data: tickets } = await supabase
           .from('tickets')
