@@ -48,16 +48,41 @@ const supabase = createClient(
 // จัดหมวดหมู่ปัญหา IT อัตโนมัติจากรายละเอียดที่แจ้ง
 function classifyTicketCategory(desc: string): string {
   const text = desc.toLowerCase();
-  if (text.includes('hosxp') || text.includes('jhcis') || text.includes('his') || text.includes('สั่งยา') || text.includes('43')) {
+  if (
+    text.includes('hosxp') ||
+    text.includes('jhcis') ||
+    text.includes('his') ||
+    text.includes('สั่งยา') ||
+    text.includes('43')
+  ) {
     return 'ระบบ HIS (HOSxP/JHCIS)';
   }
-  if (text.includes('ปริ้น') || text.includes('print') || text.includes('คอม') || text.includes('จอ') || text.includes('เปิดไม่ติด') || text.includes('เมาส์')) {
+  if (
+    text.includes('ปริ้น') ||
+    text.includes('print') ||
+    text.includes('คอม') ||
+    text.includes('จอ') ||
+    text.includes('เปิดไม่ติด') ||
+    text.includes('เมาส์')
+  ) {
     return 'อุปกรณ์คอมพิวเตอร์/ปริ้นเตอร์';
   }
-  if (text.includes('เน็ต') || text.includes('wifi') || text.includes('lan') || text.includes('internet') || text.includes('เครือข่าย')) {
+  if (
+    text.includes('เน็ต') ||
+    text.includes('wifi') ||
+    text.includes('lan') ||
+    text.includes('internet') ||
+    text.includes('เครือข่าย')
+  ) {
     return 'เครือข่าย/Internet';
   }
-  if (text.includes('รหัส') || text.includes('login') || text.includes('ล็อกอิน') || text.includes('สิทธิ์') || text.includes('password')) {
+  if (
+    text.includes('รหัส') ||
+    text.includes('login') ||
+    text.includes('ล็อกอิน') ||
+    text.includes('สิทธิ์') ||
+    text.includes('password')
+  ) {
     return 'รหัสผ่าน/สิทธิ์ใช้งาน';
   }
   return 'ปัญหาไอทีทั่วไป';
@@ -79,6 +104,10 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [adminEmail, setAdminEmail] = useState<string>('');
+  const [todayInfo, setTodayInfo] = useState<{ dateStr: string; thaiLabel: string }>({
+    dateStr: '',
+    thaiLabel: '',
+  });
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [users, setUsers] = useState<UserInfo[]>([]);
@@ -125,6 +154,16 @@ export default function Dashboard() {
   useEffect(() => {
     let isMounted = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    const now = new Date();
+    setTodayInfo({
+      dateStr: now.toDateString(),
+      thaiLabel: now.toLocaleDateString('th-TH', {
+        day: 'numeric',
+        month: 'short',
+        year: '2-digit',
+      }),
+    });
 
     const init = async () => {
       const {
@@ -250,8 +289,9 @@ export default function Dashboard() {
 
   // คำนวณสถิติ KPI และข้อมูลกราฟ
   const stats = useMemo(() => {
-    const todayStr = new Date().toDateString();
-    const todayTickets = tickets.filter((t) => new Date(t.created_at).toDateString() === todayStr);
+    const todayTickets = todayInfo.dateStr
+      ? tickets.filter((t) => new Date(t.created_at).toDateString() === todayInfo.dateStr)
+      : [];
     const baseTickets = dateFilter === 'TODAY' ? todayTickets : tickets;
 
     const pendingCount = baseTickets.filter((t) => t.status === 'Pending').length;
@@ -304,13 +344,13 @@ export default function Dashboard() {
       categoryStats,
       unansweredLogs,
     };
-  }, [tickets, users, chatLogs, dateFilter]);
+  }, [tickets, users, chatLogs, dateFilter, todayInfo.dateStr]);
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
       if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
-      if (dateFilter === 'TODAY') {
-        const isToday = new Date(t.created_at).toDateString() === new Date().toDateString();
+      if (dateFilter === 'TODAY' && todayInfo.dateStr) {
+        const isToday = new Date(t.created_at).toDateString() === todayInfo.dateStr;
         if (!isToday) return false;
       }
       if (searchQuery.trim()) {
@@ -323,7 +363,7 @@ export default function Dashboard() {
       }
       return true;
     });
-  }, [tickets, statusFilter, dateFilter, searchQuery]);
+  }, [tickets, statusFilter, dateFilter, searchQuery, todayInfo.dateStr]);
 
   if (checkingAuth) {
     return (
@@ -491,7 +531,7 @@ export default function Dashboard() {
                       dateFilter === 'TODAY' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'
                     }`}
                   >
-                    ข้อมูลวันนี้ ({new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })})
+                    ข้อมูลวันนี้ {todayInfo.thaiLabel ? `(${todayInfo.thaiLabel})` : ''}
                   </button>
                 </div>
               </div>
@@ -891,7 +931,6 @@ export default function Dashboard() {
                 </div>
                 <button
                   onClick={() => {
-                    setTrainTarget(null);
                     setTrainQuestion('');
                     setTrainAnswer('');
                     setTrainTarget({ id: 0, created_at: '', question: '', is_answered: false });
