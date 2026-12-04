@@ -47,7 +47,24 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 );
 
-// แปลงวันที่เป็นรูปแบบ YYYY-MM-DD ตามเวลาท้องถิ่น (ป้องกันปัญหาเวลาคลาดเคลื่อนข้ามวัน)
+const THAI_MONTHS = [
+  'มกราคม',
+  'กุมภาพันธ์',
+  'มีนาคม',
+  'เมษายน',
+  'พฤษภาคม',
+  'มิถุนายน',
+  'กรกฎาคม',
+  'สิงหาคม',
+  'กันยายน',
+  'ตุลาคม',
+  'พฤศจิกายน',
+  'ธันวาคม',
+];
+
+const THAI_WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+
+// แปลงวันที่เป็นรูปแบบ YYYY-MM-DD ตามเวลาท้องถิ่น
 function toLocalYMD(dateInput: string | Date): string {
   const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
   if (Number.isNaN(d.getTime())) return '';
@@ -55,6 +72,14 @@ function toLocalYMD(dateInput: string | Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+// เลื่อนวันที่ตามจำนวนวัน (เช่น -6 สำหรับย้อนหลัง 7 วัน)
+function shiftYMD(ymd: string, deltaDays: number): string {
+  if (!ymd) return '';
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return toLocalYMD(new Date(y, m - 1, d + deltaDays));
 }
 
 // แปลง YYYY-MM-DD เป็นวันที่ภาษาไทยแบบย่อ เช่น 4 ธ.ค. 2569
@@ -68,6 +93,23 @@ function formatThaiShortDate(ymd: string): string {
     month: 'short',
     year: 'numeric',
   });
+}
+
+// สร้างช่องตารางวันในแต่ละเดือน
+function buildCalendarCells(year: number, month: number): (string | null)[] {
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (string | null)[] = [];
+
+  for (let i = 0; i < firstWeekday; i++) {
+    cells.push(null);
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const mStr = String(month + 1).padStart(2, '0');
+    const dStr = String(day).padStart(2, '0');
+    cells.push(`${year}-${mStr}-${dStr}`);
+  }
+  return cells;
 }
 
 // จัดหมวดหมู่ปัญหา IT อัตโนมัติจากรายละเอียดที่แจ้ง
@@ -191,12 +233,14 @@ export default function Dashboard() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [adminEmail, setAdminEmail] = useState<string>('');
 
-  // State สำหรับปฏิทินตัวกรองวันที่
+  // State สำหรับปฏิทินเดียวเลือกได้ทั้งวันเดียวและช่วงวัน
   const [todayYMD, setTodayYMD] = useState<string>('');
+  const [calYear, setCalYear] = useState<number>(2026);
+  const [calMonth, setCalMonth] = useState<number>(11);
   const [dateMode, setDateMode] = useState<DateMode>('ALL');
-  const [singleDate, setSingleDate] = useState<string>('');
   const [rangeStart, setRangeStart] = useState<string>('');
   const [rangeEnd, setRangeEnd] = useState<string>('');
+  const [hoverDate, setHoverDate] = useState<string>('');
   const [isCalendarOpen, setIsCalendarOpen] = useState<boolean>(false);
   const calendarRef = useRef<HTMLDivElement | null>(null);
 
@@ -255,11 +299,11 @@ export default function Dashboard() {
     let isMounted = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    const currentYMD = toLocalYMD(new Date());
+    const now = new Date();
+    const currentYMD = toLocalYMD(now);
     setTodayYMD(currentYMD);
-    setSingleDate(currentYMD);
-    setRangeStart(currentYMD);
-    setRangeEnd(currentYMD);
+    setCalYear(now.getFullYear());
+    setCalMonth(now.getMonth());
 
     const init = async () => {
       const {
@@ -301,6 +345,7 @@ export default function Dashboard() {
     const handleClickOutside = (e: MouseEvent) => {
       if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
         setIsCalendarOpen(false);
+        setHoverDate('');
       }
     };
     if (isCalendarOpen) {
@@ -417,14 +462,61 @@ export default function Dashboard() {
     }
   };
 
-  // ฟังก์ชันตรวจสอบว่าวันที่ตรงกับตัวกรองปฏิทินหรือไม่
+  // จัดการการคลิกเลือกวันที่ในปฏิทินเดียว
+  const handleCalendarDayClick = (clickedYMD: string) => {
+    if (todayYMD && clickedYMD > todayYMD) return;
+
+    // คลิกครั้งแรก หรือเริ่มเลือกใหม่ -> เลือกดูวันเดียวทันที
+    if (dateMode === 'ALL' || dateMode === 'RANGE' || !rangeStart) {
+      setDateMode('SINGLE');
+      setRangeStart(clickedYMD);
+      setRangeEnd('');
+      setHoverDate('');
+      return;
+    }
+
+    // คลิกครั้งที่สอง -> ขยายเป็นช่วงวันที่ (จากวันแรกถึงวันที่สอง)
+    if (dateMode === 'SINGLE') {
+      if (clickedYMD === rangeStart) {
+        return;
+      }
+      if (clickedYMD < rangeStart) {
+        setRangeEnd(rangeStart);
+        setRangeStart(clickedYMD);
+      } else {
+        setRangeEnd(clickedYMD);
+      }
+      setDateMode('RANGE');
+      setHoverDate('');
+    }
+  };
+
+  const handlePrevMonth = () => {
+    if (calMonth === 0) {
+      setCalYear((y) => y - 1);
+      setCalMonth(11);
+    } else {
+      setCalMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (calMonth === 11) {
+      setCalYear((y) => y + 1);
+      setCalMonth(0);
+    } else {
+      setCalMonth((m) => m + 1);
+    }
+  };
+
+  // ตรวจสอบว่าวันที่ตรงกับตัวกรองปฏิทินหรือไม่
   const matchesDateFilter = (createdAt: string): boolean => {
     if (dateMode === 'ALL') return true;
     const itemYMD = toLocalYMD(createdAt);
     if (!itemYMD) return true;
 
     if (dateMode === 'SINGLE') {
-      return singleDate ? itemYMD === singleDate : true;
+      return rangeStart ? itemYMD === rangeStart : true;
     }
 
     if (dateMode === 'RANGE') {
@@ -442,13 +534,13 @@ export default function Dashboard() {
       return todayYMD ? `ข้อมูลทั้งหมด - ${formatThaiShortDate(todayYMD)}` : 'ข้อมูลทั้งหมด';
     }
     if (dateMode === 'SINGLE') {
-      const label = formatThaiShortDate(singleDate);
-      return singleDate === todayYMD ? `ข้อมูลวันนี้ - ${label}` : `วันที่ ${label} (วันเดียว)`;
+      const label = formatThaiShortDate(rangeStart);
+      return rangeStart === todayYMD ? `ข้อมูลวันนี้ - ${label}` : `วันที่ ${label}`;
     }
     const startLabel = formatThaiShortDate(rangeStart);
     const endLabel = rangeEnd === todayYMD ? 'ปัจจุบัน' : formatThaiShortDate(rangeEnd);
-    return `ตั้งแต่ ${startLabel} - ${endLabel}`;
-  }, [dateMode, singleDate, rangeStart, rangeEnd, todayYMD]);
+    return `${startLabel} - ${endLabel}`;
+  }, [dateMode, rangeStart, rangeEnd, todayYMD]);
 
   // คำนวณสถิติ KPI และข้อมูลกราฟ
   const stats = useMemo(() => {
@@ -506,7 +598,7 @@ export default function Dashboard() {
       categoryStats,
       unansweredLogs,
     };
-  }, [tickets, users, chatLogs, dateMode, singleDate, rangeStart, rangeEnd, todayYMD]);
+  }, [tickets, users, chatLogs, dateMode, rangeStart, rangeEnd, todayYMD]);
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
@@ -522,7 +614,9 @@ export default function Dashboard() {
       }
       return true;
     });
-  }, [tickets, statusFilter, searchQuery, dateMode, singleDate, rangeStart, rangeEnd, todayYMD]);
+  }, [tickets, statusFilter, searchQuery, dateMode, rangeStart, rangeEnd, todayYMD]);
+
+  const calendarCells = useMemo(() => buildCalendarCells(calYear, calMonth), [calYear, calMonth]);
 
   if (checkingAuth) {
     return (
@@ -551,187 +645,250 @@ export default function Dashboard() {
     { key: 'settings', label: 'ตั้งค่าบอท' },
   ];
 
-  // ปุ่มปฏิทินเลือกช่วงวันที่ (ใช้ร่วมกันทั้งหน้าภาพรวมและหน้าจัดการงานแจ้งซ่อม)
-  const renderCalendarPicker = () => (
-    <div className="relative" ref={calendarRef}>
-      <button
-        type="button"
-        onClick={() => setIsCalendarOpen((prev) => !prev)}
-        className={`bg-white hover:bg-gray-50 text-gray-700 border px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-xs flex items-center gap-2 cursor-pointer transition-colors ${
-          dateMode !== 'ALL' ? 'border-[#2672D9] text-[#2672D9] bg-blue-50/40' : 'border-gray-200'
-        }`}
-      >
-        <svg className="w-4 h-4 text-[#2672D9]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-          <line x1="16" y1="2" x2="16" y2="6" />
-          <line x1="8" y1="2" x2="8" y2="6" />
-          <line x1="3" y1="10" x2="21" y2="10" />
-        </svg>
-        <span>{dateButtonLabel}</span>
-        <svg className="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M7 10l5 5 5-5z" />
-        </svg>
-      </button>
+  // ปฏิทินเดียวแบบ Interactive (คลิก 1 ครั้ง = วันเดียว, คลิก 2 ครั้งหรือกด "ถึงปัจจุบัน" = ช่วงวัน)
+  const renderCalendarPicker = () => {
+    // คำนวณช่วงไฮไลต์รวมถึงตอนเลื่อนเมาส์ดูตัวอย่าง
+    let visStart = '';
+    let visEnd = '';
+    if (dateMode === 'RANGE' && rangeStart && rangeEnd) {
+      visStart = rangeStart;
+      visEnd = rangeEnd;
+    } else if (dateMode === 'SINGLE' && rangeStart) {
+      if (hoverDate && (!todayYMD || hoverDate <= todayYMD) && hoverDate !== rangeStart) {
+        visStart = hoverDate < rangeStart ? hoverDate : rangeStart;
+        visEnd = hoverDate < rangeStart ? rangeStart : hoverDate;
+      } else {
+        visStart = rangeStart;
+        visEnd = rangeStart;
+      }
+    }
 
-      {isCalendarOpen && (
-        <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 p-4 z-40 space-y-3 text-xs">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-            <span className="font-bold text-gray-800 text-[13px]">เลือกช่วงวันที่แสดงข้อมูล</span>
-            {dateMode !== 'ALL' && (
+    return (
+      <div className="relative" ref={calendarRef}>
+        <button
+          type="button"
+          onClick={() => setIsCalendarOpen((prev) => !prev)}
+          className={`bg-white hover:bg-gray-50 text-gray-700 border px-3.5 py-1.5 rounded-lg text-xs font-medium shadow-xs flex items-center gap-2 cursor-pointer transition-colors ${
+            dateMode !== 'ALL' ? 'border-[#2672D9] text-[#2672D9] bg-blue-50/40' : 'border-gray-200'
+          }`}
+        >
+          <svg className="w-4 h-4 text-[#2672D9]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <span>{dateButtonLabel}</span>
+          <svg className="w-3.5 h-3.5 text-gray-500" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 10l5 5 5-5z" />
+          </svg>
+        </button>
+
+        {isCalendarOpen && (
+          <div className="absolute right-0 mt-2 w-[310px] bg-white rounded-xl shadow-xl border border-gray-200 p-3.5 z-40 space-y-3 text-xs select-none">
+            {/* แถบปุ่มลัดด้านบน */}
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   setDateMode('ALL');
-                  setIsCalendarOpen(false);
+                  setRangeStart('');
+                  setRangeEnd('');
+                  setHoverDate('');
                 }}
-                className="text-[11px] text-[#2672D9] hover:underline font-semibold cursor-pointer"
+                className={`py-1.5 px-2 rounded-lg font-semibold cursor-pointer transition-colors ${
+                  dateMode === 'ALL'
+                    ? 'bg-[#2672D9] text-white'
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                }`}
               >
-                รีเซ็ตทั้งหมด
+                ทั้งหมด
               </button>
-            )}
-          </div>
 
-          {/* ตัวเลือก 1: ข้อมูลทั้งหมด */}
-          <label
-            onClick={() => setDateMode('ALL')}
-            className={`flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-              dateMode === 'ALL'
-                ? 'border-[#2672D9] bg-blue-50/60 text-[#1E293B] font-semibold'
-                : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-            }`}
-          >
-            <input
-              type="radio"
-              name="dateFilterMode"
-              checked={dateMode === 'ALL'}
-              onChange={() => setDateMode('ALL')}
-              className="accent-[#2672D9]"
-            />
-            <span>แสดงข้อมูลทั้งหมด</span>
-          </label>
-
-          {/* ตัวเลือก 2: เลือกดูวันเดียว */}
-          <div
-            onClick={() => setDateMode('SINGLE')}
-            className={`p-2.5 rounded-lg border space-y-2 cursor-pointer transition-colors ${
-              dateMode === 'SINGLE'
-                ? 'border-[#2672D9] bg-blue-50/60'
-                : 'border-gray-200 hover:bg-gray-50'
-            }`}
-          >
-            <label className="flex items-center gap-2.5 font-semibold text-gray-800 cursor-pointer">
-              <input
-                type="radio"
-                name="dateFilterMode"
-                checked={dateMode === 'SINGLE'}
-                onChange={() => setDateMode('SINGLE')}
-                className="accent-[#2672D9]"
-              />
-              <span>เลือกดูวันเดียว</span>
-            </label>
-
-            <div className="flex items-center gap-2 pl-5" onClick={(e) => e.stopPropagation()}>
-              <input
-                type="date"
-                value={singleDate}
-                max={todayYMD}
-                onChange={(e) => {
-                  setSingleDate(e.target.value);
-                  setDateMode('SINGLE');
-                }}
-                className="flex-1 border border-gray-300 bg-white rounded-md px-2.5 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#2672D9]"
-              />
               <button
                 type="button"
                 onClick={() => {
-                  setSingleDate(todayYMD);
+                  if (!todayYMD) return;
+                  const [y, m] = todayYMD.split('-').map(Number);
+                  setCalYear(y);
+                  setCalMonth(m - 1);
                   setDateMode('SINGLE');
+                  setRangeStart(todayYMD);
+                  setRangeEnd('');
+                  setHoverDate('');
                 }}
-                className="px-2.5 py-1.5 bg-white hover:bg-blue-50 text-[#2672D9] border border-blue-200 rounded-md font-semibold cursor-pointer"
+                className={`py-1.5 px-2 rounded-lg font-semibold cursor-pointer transition-colors ${
+                  dateMode === 'SINGLE' && rangeStart === todayYMD
+                    ? 'bg-[#2672D9] text-white'
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                }`}
               >
                 วันนี้
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!todayYMD) return;
+                  const start7 = shiftYMD(todayYMD, -6);
+                  const [y, m] = todayYMD.split('-').map(Number);
+                  setCalYear(y);
+                  setCalMonth(m - 1);
+                  setDateMode('RANGE');
+                  setRangeStart(start7);
+                  setRangeEnd(todayYMD);
+                  setHoverDate('');
+                }}
+                className={`py-1.5 px-2 rounded-lg font-semibold cursor-pointer transition-colors ${
+                  dateMode === 'RANGE' &&
+                  rangeEnd === todayYMD &&
+                  rangeStart === shiftYMD(todayYMD, -6)
+                    ? 'bg-[#2672D9] text-white'
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                }`}
+              >
+                7 วันล่าสุด
+              </button>
             </div>
-          </div>
 
-          {/* ตัวเลือก 3: ตั้งแต่วันที่เลือก ถึง ปัจจุบัน */}
-          <div
-            onClick={() => setDateMode('RANGE')}
-            className={`p-2.5 rounded-lg border space-y-2.5 cursor-pointer transition-colors ${
-              dateMode === 'RANGE'
-                ? 'border-[#2672D9] bg-blue-50/60'
-                : 'border-gray-200 hover:bg-gray-50'
-            }`}
-          >
-            <label className="flex items-center gap-2.5 font-semibold text-gray-800 cursor-pointer">
-              <input
-                type="radio"
-                name="dateFilterMode"
-                checked={dateMode === 'RANGE'}
-                onChange={() => setDateMode('RANGE')}
-                className="accent-[#2672D9]"
-              />
-              <span>ตั้งแต่วันที่เลือก ถึง ปัจจุบัน</span>
-            </label>
+            {/* ส่วนหัวเปลี่ยนเดือน/ปี พ.ศ. */}
+            <div className="flex items-center justify-between px-1 pt-1">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600 cursor-pointer"
+                title="เดือนก่อนหน้า"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
 
-            <div className="space-y-2 pl-5" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-gray-600 w-16">เริ่มวันที่:</span>
-                <input
-                  type="date"
-                  value={rangeStart}
-                  max={rangeEnd || todayYMD}
-                  onChange={(e) => {
-                    setRangeStart(e.target.value);
-                    setDateMode('RANGE');
-                  }}
-                  className="flex-1 border border-gray-300 bg-white rounded-md px-2.5 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#2672D9]"
-                />
+              <span className="font-bold text-[13.5px] text-gray-800">
+                {THAI_MONTHS[calMonth]} {calYear + 543}
+              </span>
+
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-600 cursor-pointer"
+                title="เดือนถัดไป"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            </div>
+
+            {/* หัวตารางวันในสัปดาห์ */}
+            <div className="grid grid-cols-7 text-center text-[11px] font-bold text-gray-400">
+              {THAI_WEEKDAYS.map((w) => (
+                <div key={w} className="py-1">
+                  {w}
+                </div>
+              ))}
+            </div>
+
+            {/* ตารางวันที่ (1 ปฏิทินเดียว) */}
+            <div
+              className="grid grid-cols-7 gap-y-1 text-center"
+              onMouseLeave={() => setHoverDate('')}
+            >
+              {calendarCells.map((cellYMD, idx) => {
+                if (!cellYMD) {
+                  return <div key={`empty-${idx}`} className="h-8" />;
+                }
+
+                const dayNumber = Number(cellYMD.split('-')[2]);
+                const isFuture = Boolean(todayYMD && cellYMD > todayYMD);
+                const isToday = cellYMD === todayYMD;
+                const isStart = Boolean(visStart && cellYMD === visStart);
+                const isEnd = Boolean(visEnd && cellYMD === visEnd);
+                const isInBetween = Boolean(visStart && visEnd && cellYMD > visStart && cellYMD < visEnd);
+
+                let cellClass = 'h-8 w-full flex items-center justify-center text-xs transition-colors ';
+                if (isFuture) {
+                  cellClass += 'text-gray-300 cursor-not-allowed';
+                } else if (isStart || isEnd) {
+                  cellClass += 'bg-[#2672D9] text-white font-bold rounded-lg cursor-pointer shadow-xs';
+                } else if (isInBetween) {
+                  cellClass += 'bg-blue-100 text-[#1E3A8A] font-semibold cursor-pointer';
+                } else if (isToday) {
+                  cellClass += 'border border-[#2672D9] text-[#2672D9] font-bold rounded-lg hover:bg-blue-50 cursor-pointer';
+                } else {
+                  cellClass += 'text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer';
+                }
+
+                return (
+                  <button
+                    key={cellYMD}
+                    type="button"
+                    disabled={isFuture}
+                    onClick={() => handleCalendarDayClick(cellYMD)}
+                    onMouseEnter={() => {
+                      if (!isFuture && dateMode === 'SINGLE') {
+                        setHoverDate(cellYMD);
+                      }
+                    }}
+                    className={cellClass}
+                  >
+                    {dayNumber}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* แถบสถานะและปุ่มลัด "ถึงปัจจุบัน" */}
+            <div className="pt-2.5 border-t border-gray-100 space-y-2">
+              <div className="flex items-center justify-between text-[11px] text-gray-600">
+                {dateMode === 'ALL' && <span>คลิก 1 วันเพื่อดูวันเดียว หรือคลิก 2 วันเพื่อเลือกช่วง</span>}
+                {dateMode === 'SINGLE' && (
+                  <span>
+                    เลือก: <strong className="text-[#2672D9]">{formatThaiShortDate(rangeStart)}</strong> (วันเดียว)
+                  </span>
+                )}
+                {dateMode === 'RANGE' && (
+                  <span>
+                    ช่วง: <strong className="text-[#2672D9]">{formatThaiShortDate(rangeStart)}</strong> ถึง{' '}
+                    <strong className="text-[#2672D9]">
+                      {rangeEnd === todayYMD ? 'ปัจจุบัน' : formatThaiShortDate(rangeEnd)}
+                    </strong>
+                  </span>
+                )}
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-gray-600 w-16">ถึงวันที่:</span>
-                <input
-                  type="date"
-                  value={rangeEnd}
-                  min={rangeStart}
-                  max={todayYMD}
-                  onChange={(e) => {
-                    setRangeEnd(e.target.value);
-                    setDateMode('RANGE');
-                  }}
-                  className="flex-1 border border-gray-300 bg-white rounded-md px-2.5 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#2672D9]"
-                />
-              </div>
+              <div className="flex items-center gap-2">
+                {dateMode === 'SINGLE' && rangeStart && todayYMD && rangeStart < todayYMD && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateMode('RANGE');
+                      setRangeEnd(todayYMD);
+                      setHoverDate('');
+                    }}
+                    className="flex-1 bg-blue-50 hover:bg-blue-100 text-[#2672D9] border border-blue-200 py-1.5 px-2.5 rounded-lg font-semibold text-[11px] cursor-pointer"
+                  >
+                    ถึงปัจจุบัน ({formatThaiShortDate(todayYMD)})
+                  </button>
+                )}
 
-              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => {
-                    setRangeEnd(todayYMD);
-                    setDateMode('RANGE');
+                    setIsCalendarOpen(false);
+                    setHoverDate('');
                   }}
-                  className="text-[11px] text-[#2672D9] hover:underline font-semibold cursor-pointer"
+                  className="ml-auto bg-[#2672D9] hover:bg-blue-700 text-white py-1.5 px-4 rounded-lg font-semibold text-[11.5px] cursor-pointer"
                 >
-                  ตั้งวันสิ้นสุดเป็นปัจจุบัน ({formatThaiShortDate(todayYMD)})
+                  ตกลง
                 </button>
               </div>
             </div>
           </div>
-
-          <div className="pt-1 flex justify-end">
-            <button
-              type="button"
-              onClick={() => setIsCalendarOpen(false)}
-              className="w-full bg-[#2672D9] hover:bg-blue-700 text-white py-2 rounded-lg font-semibold cursor-pointer"
-            >
-              ตกลง
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen flex bg-[#F3F6FA] font-sans text-[#1E293B]">
@@ -883,7 +1040,7 @@ export default function Dashboard() {
           {/* ==================== TAB 1: ภาพรวมระบบ (OVERVIEW) ==================== */}
           {activeTab === 'overview' && (
             <>
-              {/* Title Bar & Calendar Picker */}
+              {/* Title Bar & Unified Calendar Picker */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-[22px] font-bold text-[#1E293B]">ภาพรวมระบบ</h2>
                 <div className="flex items-center gap-2">
@@ -934,9 +1091,9 @@ export default function Dashboard() {
                     {dateMode === 'ALL'
                       ? 'ใบงานแจ้งซ่อมทั้งหมด'
                       : dateMode === 'SINGLE'
-                      ? singleDate === todayYMD
+                      ? rangeStart === todayYMD
                         ? 'ใบงานแจ้งซ่อมวันนี้'
-                        : `ใบงานวันที่ ${formatThaiShortDate(singleDate)}`
+                        : `ใบงานวันที่ ${formatThaiShortDate(rangeStart)}`
                       : 'ใบงานแจ้งซ่อมตามช่วงวันที่'}
                   </p>
                   <div className="mt-2">
